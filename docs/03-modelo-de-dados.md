@@ -3,6 +3,7 @@
 Banco: PostgreSQL 16. O esquema é criado pelas migrações do Alembic (`alembic/versions/`):
 
 - `0001`: esquema da v1 (usuário, categoria, ocorrência, foto, histórico).
+- `0003_seguranca`: acrescenta `falhas_login` e `bloqueado_ate` a `usuario` e cria `auditoria`.
 - `0002_identidade_e_reportes`: acrescenta a identidade do cidadão a `usuario`, cria `codigo_verificacao` e **recria** `ocorrencia`, `foto` e `historico_status` no modelo de problema agregado, com a nova tabela `reporte`. `usuario` e `categoria` são preservadas; as ocorrências da v1 são descartadas (decisão A22 em [v2/decisoes.md](v2/decisoes.md)).
 
 ## Diagrama (v2)
@@ -17,6 +18,7 @@ erDiagram
     REPORTE ||--|{ FOTO : "tem de 1 a 5"
     OCORRENCIA ||--o{ HISTORICO_STATUS : "possui"
     USUARIO ||--o{ HISTORICO_STATUS : "altera"
+    USUARIO |o--o{ AUDITORIA : "age"
 
     USUARIO {
         int id PK
@@ -38,6 +40,18 @@ erDiagram
         string foto_arquivo "privada"
         string foto_tipo_conteudo
         timestamptz aceite_termos_em
+        int falhas_login
+        timestamptz bloqueado_ate
+        timestamptz criado_em
+    }
+    AUDITORIA {
+        int id PK
+        int usuario_id FK "nulo se desconhecido"
+        string acao
+        string alvo_tipo
+        int alvo_id
+        jsonb detalhes
+        string ip
         timestamptz criado_em
     }
     CODIGO_VERIFICACAO {
@@ -106,6 +120,7 @@ O contador de reportes e o nível do termômetro **não são colunas**: são cal
 | usuario → ocorrencia (quem criou) | 1 para N | Restrito |
 | usuario → reporte | 1 para N, **no máximo 1 por problema** (`uq_reporte_ocorrencia_usuario`) | Restrito |
 | usuario → codigo_verificacao | 1 para N | Em cascata |
+| usuario → auditoria | 1 para N | O registro fica, com `usuario_id` nulo |
 | categoria → ocorrencia | 1 para N | Restrito: categoria em uso não é excluída, é desativada |
 | ocorrencia → reporte | 1 para N (pelo menos 1) | Em cascata |
 | reporte → foto | 1 para N (de 1 a 5) | Em cascata; o arquivo também é removido do disco |
@@ -130,6 +145,8 @@ O contador de reportes e o nível do termômetro **não são colunas**: são cal
 | cep, logradouro, numero, complemento, bairro, cidade, uf | texto | endereço do cidadão; complemento opcional; nulos para o gestor |
 | foto_arquivo, foto_tipo_conteudo | texto | foto de perfil privada (nome gerado pelo servidor) |
 | aceite_termos_em | data e hora | momento do aceite dos termos |
+| falhas_login | inteiro | senhas erradas seguidas; zera no acerto e no bloqueio |
+| bloqueado_ate | data e hora | fim do bloqueio de 15 minutos após 5 falhas |
 | criado_em | data e hora | automático |
 
 ### codigo_verificacao
@@ -143,6 +160,18 @@ O contador de reportes e o nível do termômetro **não são colunas**: são cal
 | criado_em | data e hora | usado para o limite de 1 reenvio por minuto |
 | expira_em | data e hora | criação + 10 minutos |
 | encerrado_em | data e hora | preenchido ao acertar, esgotar tentativas ou pedir novo código (uso único) |
+
+### auditoria
+
+| Campo | Tipo | Regras |
+|---|---|---|
+| id | inteiro | chave primária |
+| usuario_id | FK usuario | quem agiu; nulo em login com e-mail inexistente |
+| acao | texto (40) | `LOGIN`, `LOGIN_FALHOU`, `CONTA_BLOQUEADA`, `STATUS_ALTERADO`, `PROBLEMA_ALTERADO`, `PROBLEMA_EXCLUIDO`, `PROBLEMA_MESCLADO`; indexado |
+| alvo_tipo, alvo_id | texto, inteiro | sobre o que foi a ação (ex.: `ocorrencia`, 12) |
+| detalhes | JSONB | o que mudou (antes e depois, origem da mesclagem); nunca senha, token, CPF ou código |
+| ip | texto (45) | IP de quem chamou |
+| criado_em | data e hora | automático, indexado |
 
 ### categoria
 

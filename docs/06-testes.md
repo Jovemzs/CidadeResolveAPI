@@ -4,8 +4,8 @@ O projeto passa por quatro tipos de teste: **funcionais automatizados**, **manua
 
 | Tipo | Ferramenta | Onde está | Resultado |
 |---|---|---|---|
-| Funcional automatizado | pytest + TestClient | `tests/` | 197 testes passando (v1: 117) |
-| Manual / ponta a ponta | Postman (e newman) | `postman/` | 32 requisições, 72 verificações, nenhuma falha |
+| Funcional automatizado | pytest + TestClient | `tests/` | 242 testes passando (v1: 117) |
+| Manual / ponta a ponta | Postman (e newman) | `postman/` | 33 requisições, 75 verificações, nenhuma falha |
 | Manual exploratório | Swagger | `/docs` | Todos os endpoints testáveis pelo navegador |
 | Performance (carga) | Locust | `tests/performance/` | 200 usuários simultâneos com mediana de 14 ms |
 | Usabilidade | Roteiro de tarefas + questionário SUS | Seção 4 deste documento | Aplicar com usuários antes da apresentação |
@@ -22,6 +22,9 @@ pytest
 | Arquivo | O que cobre | Testes |
 |---|---|---|
 | `test_auth.py` | Cadastro multipart, CPF (válido, inválido, repetido, nunca em texto puro, mascarado), celular E.164 e repetido em outro formato, aceite, foto de perfil privada, pasta de uploads fechada, login, código do SMS (hash, expiração, 5 tentativas, uso único, reenvio por minuto, `codigo_dev` só em dev), CORS | 45 |
+| `test_imagem.py` | Recodificação pelo Pillow: EXIF com GPS removido (também na foto baixada pela API), rotação aplicada, conteúdo escondido descartado, redução a 4096 px, imagem quebrada, bomba de descompressão | 10 |
+| `test_protecoes.py` | Limitador (janela deslizante), limites de login, cadastro, código e reportes, bloqueio após 5 falhas, expiração do bloqueio, auditoria de login sem senha, claims do JWT, token sem `exp`, `alg=none` e expirado | 18 |
+| `test_gestao.py` | Mesclagem (movimento, dupla contagem, auditoria, permissões, problema encerrado), trilha de auditoria do gestor, cabeçalhos de segurança em todas as respostas, HSTS só em produção | 17 |
 | `test_categorias.py` | CRUD, nome duplicado, listar só ativas, bloqueio de exclusão em uso, bloqueio para cidadão e visitante | 10 |
 | `test_ocorrencias.py` | Criação com primeiro reporte, 1 a 5 fotos, celular verificado, gestor não reporta, busca por proximidade (raio, categoria, finalizados), `PROBLEMA_PROXIMO_EXISTENTE` e `forcar_nova`, anti-trapaça, respostas públicas sem dados pessoais, filtros, ordens, nível do termômetro, paginação | 45 |
 | `test_reportes.py` | Reportar também, reporte repetido, **8 envios simultâneos da mesma pessoa viram 1 reporte**, problema encerrado, meus reportes, edição e exclusão pelo autor, fotos do reporte, visão do gestor com nome abreviado, **IDOR** (cidadão B não acessa nada de A), cabeçalhos dos arquivos privados | 28 |

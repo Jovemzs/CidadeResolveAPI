@@ -94,6 +94,15 @@ Papéis: **público** (sem login), **cidadão** e **gestor**. Na v2, "ocorrênci
 | RF40 | O cidadão consulta os próprios reportes, com fotos (`GET /auth/eu/reportes`). |
 | RF41 | O gestor consulta os reportes de um problema com nome abreviado do autor (ex.: "Maria S."), bairro onde mora, descrição e fotos (`GET /ocorrencias/{id}/reportes`). |
 
+### Proteções e gestão (novo na v2, Fase 5)
+
+| Id | Requisito |
+|---|---|
+| RF42 | O gestor pode mesclar dois problemas abertos que são o mesmo: os reportes da origem passam para o destino, quem reportou os dois conta uma vez e a origem é excluída. |
+| RF43 | O sistema registra numa trilha de auditoria os logins (com sucesso, com falha e bloqueios) e as ações do gestor sobre problemas (status, alteração com antes e depois, exclusão, mesclagem). O gestor consulta a trilha em `GET /auditoria`. |
+| RF44 | Depois de 5 senhas erradas seguidas, a conta fica bloqueada por 15 minutos. |
+| RF45 | Login, cadastro, envio e confirmação de código e criação de reportes têm limite de requisições por IP e por usuário; o excesso devolve 429 `MUITAS_TENTATIVAS`. |
+
 ## Requisitos não funcionais
 
 | Id | Categoria | Requisito |
@@ -112,6 +121,7 @@ Papéis: **público** (sem login), **cidadão** e **gestor**. Na v2, "ocorrênci
 | RNF12 | Manutenibilidade | O armazenamento de fotos fica atrás de uma interface, permitindo trocar o disco por um serviço externo sem alterar as regras de negócio. |
 | RNF13 | Desempenho | Com 200 usuários simultâneos, 95% das respostas em menos de 200 ms (medido: 83 ms; ver [06-testes.md](06-testes.md)). |
 | RNF14 | Integridade | Mudanças de status simultâneas no mesmo problema são serializadas; só a primeira é aceita. Reportes simultâneos da mesma pessoa no mesmo problema resultam em um único reporte. |
+| RNF16 | Segurança | Fotos recodificadas sem metadados (EXIF), com no máximo 4096 px; cabeçalhos de segurança (CSP, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS em produção) em todas as respostas; JWT com `iat`, `exp` obrigatório e `jti`; dependências verificadas com `pip-audit` no CI. |
 | RNF15 | Usabilidade e acessibilidade | Site responsivo (celular e computador), navegável por teclado, com mensagens de erro em português junto do campo com problema. |
 
 ## Regras de permissão
@@ -124,7 +134,8 @@ Papéis: **público** (sem login), **cidadão** e **gestor**. Na v2, "ocorrênci
 | Enviar ou excluir foto de reporte | não | só do próprio reporte, com o problema em `ABERTA` | não |
 | Baixar foto de reporte | não | só das próprias | sim |
 | Ver reportes de um problema (nome abreviado e fotos) | não | não | sim |
-| Editar ou excluir problema | não | não | sim |
+| Editar, excluir ou mesclar problema | não | não | sim |
+| Ver a trilha de auditoria | não | não | sim |
 | Mudar status | não | não | sim |
 | Criar, editar e excluir categoria | não | não | sim |
 | Ver indicadores | não | não | sim |

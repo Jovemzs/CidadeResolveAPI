@@ -20,6 +20,8 @@ Na v1 cada aviso virava uma ocorrência solta. Na v2 cada problema existe **uma 
 - Fotos privadas: só o autor do reporte e o gestor as baixam, por endpoint autenticado. Não existe pasta pública de uploads.
 - Fluxo de status com histórico: `ABERTA → EM_ANALISE → EM_ATENDIMENTO → RESOLVIDA`, ou `REJEITADA` a partir de `ABERTA` e `EM_ANALISE`.
 - Consulta pública sem dados pessoais, com filtros por bairro, categoria, status e nível do termômetro, e ordem por recentes, mais reportadas ou mais antigas abertas.
+- Proteções: limite de requisições por IP e por usuário, bloqueio de 15 minutos após 5 senhas erradas, fotos recodificadas sem EXIF (GPS), cabeçalhos de segurança (CSP e outros), JWT com `jti` e trilha de auditoria das ações do gestor.
+- Mesclagem de problemas duplicados pelo gestor, sem contar ninguém duas vezes.
 - Indicadores para o gestor: totais de problemas e reportes, distribuição por nível, problemas abertos mais reportados, bairros com mais reportes, taxa e tempo médio de resolução.
 
 O site, servido pela própria API, traz cadastro com máscaras e preenchimento do endereço pelo CEP (ViaCEP), confirmação do celular, lista e mapa com o termômetro, novo reporte pelo mapa com a pergunta "É este?", página "Meus reportes" e, para o gestor, os reportes com fotos, mudança de status, categorias e painel.
@@ -92,7 +94,11 @@ pytest
 
 Para usar outro servidor PostgreSQL, defina `TEST_DATABASE_URL`.
 
+No GitHub, `.github/workflows/ci.yml` roda o pytest contra um PostgreSQL 16 e o `pip-audit` (vulnerabilidades conhecidas nas dependências) a cada push.
+
 Teste de performance (com a API ligada), simulando 200 usuários por 90 segundos:
+
+Como os 200 usuários simulados saem do mesmo IP, suba a API com o limite de requisições desligado (`LIMITES_ATIVOS=false docker compose up -d`) antes do teste de carga.
 
 ```bash
 locust -f tests/performance/locustfile.py --host http://localhost:8000 --headless -u 200 -r 20 -t 90s --html docs/performance/relatorio.html
@@ -163,7 +169,9 @@ Prefixo `/api/v1`.
 | POST | `/reportes/{id}/fotos` | Adiciona foto ao meu reporte (campo `arquivo`) | autor |
 | GET | `/fotos/{id}/arquivo` | Baixa a foto (`Cache-Control: private, no-store`) | autor ou gestor |
 | DELETE | `/fotos/{id}` | Exclui foto (não a última do reporte) | autor |
+| POST | `/ocorrencias/{id}/mesclar` | Junta outro problema (`{"origem_id": 7}`) a este | gestor |
 | GET | `/indicadores` | Indicadores (`data_inicio` e `data_fim` opcionais) | gestor |
+| GET | `/auditoria` | Trilha de auditoria (`acao`, `pagina`, `tamanho`) | gestor |
 
 Filtros de `GET /ocorrencias`: `bairro`, `categoria_id`, `status`, `nivel_termometro` (`VERDE`, `AMARELO`, `LARANJA`, `VERMELHO`), `ordem` (`recentes`, `mais_reportadas`, `mais_antigas_abertas`), `minhas` (problemas que eu reportei; exige login), `pagina` (padrão 1) e `tamanho` (padrão 20, máximo 100).
 
@@ -185,7 +193,7 @@ Erros seguem um formato único:
 | Recurso não encontrado (inclusive dado de outra pessoa) | 404 |
 | E-mail, CPF ou celular já cadastrado, reporte repetido, problema próximo, transição inválida, limite de fotos, categoria em uso | 409 |
 | Dados inválidos, código errado ou expirado | 422 |
-| Reenvio de código antes de 1 minuto, tentativas do código esgotadas | 429 |
+| Reenvio de código antes de 1 minuto, tentativas do código esgotadas, conta bloqueada (5 senhas erradas: 15 min), limite de requisições (`MUITAS_TENTATIVAS`, com `tentar_novamente_em_segundos`) | 429 |
 
 ## Configuração
 
@@ -202,6 +210,7 @@ Erros seguem um formato único:
 | `CPF_CHAVE` | Segredo da cifra do CPF (16+ caracteres) | obrigatória |
 | `RAIO_DUPLICIDADE_METROS` | Raio em que dois problemas da mesma categoria são considerados o mesmo | 50 |
 | `TERMOMETRO_FAIXAS` | Limites de reportes para AMARELO, LARANJA e VERMELHO | `50,100,200` |
+| `LIMITES_ATIVOS` | Limite de requisições por IP e por usuário. Use `false` só no teste de carga | `true` |
 
 > **Atenção com `CPF_PEPPER` e `CPF_CHAVE`.** Gere uma vez, guarde e nunca troque depois que houver usuários. Trocar o pepper faz a checagem de CPF repetido parar de funcionar; trocar a chave torna os CPFs gravados ilegíveis. Eles não têm rotação. No Render, o `render.yaml` gera os dois automaticamente.
 
