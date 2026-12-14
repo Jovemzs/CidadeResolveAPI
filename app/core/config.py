@@ -30,6 +30,10 @@ class Configuracoes(BaseSettings):
     # Limites do termômetro: VERDE < 1º ≤ AMARELO < 2º ≤ LARANJA < 3º ≤ VERMELHO.
     termometro_faixas: str = "50,100,200"
 
+    # Limite de requisições por IP e por usuário (429 MUITAS_TENTATIVAS). Desligue só para
+    # teste de carga, em que centenas de usuários simulados saem do mesmo IP.
+    limites_ativos: bool = True
+
     @property
     def lista_cors_origens(self) -> list[str]:
         return [origem.strip() for origem in self.cors_origens.split(",") if origem.strip()]

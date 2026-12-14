@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CidadeResolve API",
-    "description": "Todos os endpoints da CidadeResolve API v2 e um fluxo de demonstração encadeado.\n\n1. Importe também o ambiente `CidadeResolve - Local`.\n2. Rode a pasta **Fluxo de demonstração** pelo Runner, em ordem. Ela cria duas pessoas com CPF válido gerado na hora, verifica o celular pelo SMS simulado, cria um problema com foto, junta o segundo reporte, mostra o 409 de reporte repetido, a visão do visitante e o trabalho do gestor.\n3. Os campos de arquivo usam `postman/exemplo.png`. No Postman, configure a pasta de trabalho (Settings > General > Working directory) na raiz do repositório, ou reescolha o arquivo.\n\nPela linha de comando: `npx newman run postman/CidadeResolve.postman_collection.json -e postman/CidadeResolve-Local.postman_environment.json --folder \"Fluxo de demonstração\"`.\n\nO `codigo_dev` só vem na resposta com `AMBIENTE=dev` (docker compose). No Render, leia o código no log.",
+    "description": "Todos os endpoints da CidadeResolve API v2 e um fluxo de demonstração encadeado.\n\n1. Importe também o ambiente `CidadeResolve - Local`.\n2. Rode a pasta **Fluxo de demonstração** (33 requisições) pelo Runner, em ordem. Ela cria duas pessoas com CPF válido gerado na hora, verifica o celular pelo SMS simulado, cria um problema com foto, junta o segundo reporte, mostra o 409 de reporte repetido, a visão do visitante e o trabalho do gestor.\n3. Os campos de arquivo usam `postman/exemplo.png`. No Postman, configure a pasta de trabalho (Settings > General > Working directory) na raiz do repositório, ou reescolha o arquivo.\n\nPela linha de comando: `npx newman run postman/CidadeResolve.postman_collection.json -e postman/CidadeResolve-Local.postman_environment.json --folder \"Fluxo de demonstração\"`.\n\nO `codigo_dev` só vem na resposta com `AMBIENTE=dev` (docker compose). No Render, leia o código no log.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1847,6 +1847,58 @@
               }
             }
           ]
+        },
+        {
+          "name": "33. Gestor: trilha de auditoria",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auditoria?acao=STATUS_ALTERADO&tamanho=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auditoria"
+              ],
+              "query": [
+                {
+                  "key": "acao",
+                  "value": "STATUS_ALTERADO"
+                },
+                {
+                  "key": "tamanho",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const itens = pm.response.json().itens.filter((i) => i.alvo_id === pm.environment.get(\"ocorrencia_id\"));",
+                  "pm.test(\"Três mudanças de status registradas\", () => pm.expect(itens).to.have.length(3));",
+                  "pm.test(\"Sem senha nem CPF na trilha\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(pm.environment.get(\"senha_cidadao\")); pm.expect(t).to.not.include(pm.environment.get(\"cpf_a\")); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -3062,6 +3114,52 @@
           ]
         },
         {
+          "name": "Mesclar outro problema neste (gestor)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/mesclar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "mesclar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Os reportes da origem passam para este problema e a origem é excluída. Quem reportou os dois conta uma vez só.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origem_id\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
+        },
+        {
           "name": "Excluir (gestor)",
           "request": {
             "method": "DELETE",
@@ -3320,6 +3418,65 @@
                 }
               ]
             }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auditoria",
+      "item": [
+        {
+          "name": "Trilha de auditoria (gestor)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auditoria?acao=&pagina=1&tamanho=50",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auditoria"
+              ],
+              "query": [
+                {
+                  "key": "acao",
+                  "value": ""
+                },
+                {
+                  "key": "pagina",
+                  "value": "1"
+                },
+                {
+                  "key": "tamanho",
+                  "value": "50"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Ações: LOGIN, LOGIN_FALHOU, CONTA_BLOQUEADA, STATUS_ALTERADO, PROBLEMA_ALTERADO, PROBLEMA_EXCLUIDO, PROBLEMA_MESCLADO."
           },
           "event": [
             {

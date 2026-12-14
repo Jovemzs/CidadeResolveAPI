@@ -3,12 +3,19 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Query, UploadFile, status
 from pydantic import Field
 
-from app.core.dependencias import UsuarioAtual, UsuarioOpcional, obter_ocorrencia_servico
+from app.core.dependencias import (
+    UsuarioAtual,
+    UsuarioOpcional,
+    limitar_por_ip,
+    limitar_por_usuario,
+    obter_ocorrencia_servico,
+)
 from app.models import StatusOcorrencia
 from app.repositories.ocorrencia import ORDENS
 from app.routers.arquivos import ler_upload
 from app.schemas.ocorrencia import (
     HistoricoSaida,
+    MesclagemEntrada,
     MeuReporteSaida,
     OcorrenciaAlteracao,
     OcorrenciaCriacao,
@@ -25,6 +32,12 @@ from app.services.termometro import NivelTermometro
 router = APIRouter(prefix="/ocorrencias", tags=["Problemas"])
 
 Servico = Annotated[OcorrenciaServico, Depends(obter_ocorrencia_servico)]
+
+# Criar problema e reportar: 30 por hora por pessoa, 60 a cada 10 minutos por IP.
+LIMITES_DE_REPORTE = [
+    limitar_por_usuario("reporte", 30, 3600),
+    limitar_por_ip("reporte", 60, 600),
+]
 
 DESCRICAO_FOTOS = "De 1 a 5 imagens (JPEG, PNG ou WebP, até 5 MB cada), no campo 'arquivos'"
 
@@ -109,6 +122,7 @@ def obter(ocorrencia_id: int, servico: Servico, usuario: UsuarioOpcional):
     response_model=OcorrenciaSaida,
     status_code=status.HTTP_201_CREATED,
     summary="Cria problema com o primeiro reporte (multipart, cidadão verificado)",
+    dependencies=LIMITES_DE_REPORTE,
 )
 def criar(dados: Annotated[OcorrenciaFormulario, Form()], usuario: UsuarioAtual, servico: Servico):
     ocorrencia = servico.criar(dados, [ler_upload(a) for a in dados.arquivos], usuario)
@@ -152,6 +166,7 @@ def historico(ocorrencia_id: int, servico: Servico):
     response_model=MeuReporteSaida,
     status_code=status.HTTP_201_CREATED,
     summary="Reporta um problema que já existe (multipart, cidadão verificado)",
+    dependencies=LIMITES_DE_REPORTE,
 )
 def reportar(
     ocorrencia_id: int,
@@ -172,3 +187,17 @@ def reportar(
 )
 def reportes(ocorrencia_id: int, usuario: UsuarioAtual, servico: Servico):
     return [ReporteGestorSaida.de(r) for r in servico.reportes_para_gestor(ocorrencia_id, usuario)]
+
+
+@router.post(
+    "/{ocorrencia_id}/mesclar",
+    response_model=OcorrenciaSaida,
+    summary="Junta outro problema (origem_id) a este (gestor)",
+    description=(
+        "Os reportes da origem passam para este problema e a origem é excluída. "
+        "Quem reportou os dois continua contando uma vez só."
+    ),
+)
+def mesclar(ocorrencia_id: int, dados: MesclagemEntrada, usuario: UsuarioAtual, servico: Servico):
+    servico.mesclar(ocorrencia_id, dados.origem_id, usuario)
+    return saida(servico, usuario, *servico.obter_com_total(ocorrencia_id))

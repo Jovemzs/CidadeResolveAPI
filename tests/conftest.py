@@ -18,6 +18,9 @@ os.environ["CPF_PEPPER"] = "pepper-usado-apenas-nos-testes"
 os.environ["CPF_CHAVE"] = "chave-usada-apenas-nos-testes"
 os.environ["RAIO_DUPLICIDADE_METROS"] = "50"
 os.environ["TERMOMETRO_FAIXAS"] = "50,100,200"
+# Desligado por padrão: muitos testes cadastram várias pessoas do mesmo "IP".
+# Os testes do limitador ligam com a fixture `limites`.
+os.environ["LIMITES_ATIVOS"] = "false"
 
 import io  # noqa: E402
 import itertools  # noqa: E402
@@ -30,6 +33,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
+from app.core.dependencias import obter_limitador  # noqa: E402
 from app.core.documentos import cifrar_cpf, hash_cpf  # noqa: E402
 from app.core.seguranca import criar_token, gerar_hash_senha  # noqa: E402
 from app.db.base import Base, agora  # noqa: E402
@@ -104,6 +108,17 @@ def limpar_dados():
 
 
 @pytest.fixture
+def limites():
+    """Liga o limite de requisições, zerado, só durante o teste."""
+    limitador = obter_limitador()
+    limitador.limpar()
+    limitador.ativo = True
+    yield limitador
+    limitador.ativo = False
+    limitador.limpar()
+
+
+@pytest.fixture
 def cliente():
     with TestClient(app) as cliente_teste:
         yield cliente_teste
@@ -147,7 +162,7 @@ def criar_usuario(
 
 
 def cabecalho(usuario: Usuario) -> dict[str, str]:
-    return {"Authorization": f"Bearer {criar_token(usuario.id)}"}
+    return {"Authorization": f"Bearer {criar_token(usuario.id, usuario.papel.value)}"}
 
 
 @pytest.fixture

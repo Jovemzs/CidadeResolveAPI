@@ -7,6 +7,7 @@ from app.core.config import obter_configuracoes
 from app.core.excecoes import Conflito, DadosInvalidos, NaoAutenticado, NaoEncontrado
 from app.db.base import agora
 from app.models import Categoria, Foto, HistoricoStatus, Ocorrencia, Reporte, StatusOcorrencia, Usuario
+from app.repositories.auditoria import AuditoriaRepositorio
 from app.repositories.categoria import CategoriaRepositorio
 from app.repositories.historico_status import HistoricoStatusRepositorio
 from app.repositories.ocorrencia import OcorrenciaRepositorio
@@ -47,6 +48,19 @@ def validar_fotos(arquivos: list[bytes]) -> list[ImagemValidada]:
     return [validar_imagem(conteudo) for conteudo in arquivos]
 
 
+def _campos_editaveis(ocorrencia: Ocorrencia) -> dict:
+    """Retrato dos campos que o gestor pode mudar, em tipos que cabem em JSON."""
+    return {
+        "titulo": ocorrencia.titulo,
+        "descricao": ocorrencia.descricao,
+        "categoria_id": ocorrencia.categoria_id,
+        "endereco": ocorrencia.endereco,
+        "bairro": ocorrencia.bairro,
+        "latitude": float(ocorrencia.latitude),
+        "longitude": float(ocorrencia.longitude),
+    }
+
+
 class GravadorDeFotos:
     """Salva os arquivos e lembra o que salvou, para desfazer se a transação falhar."""
 
@@ -85,6 +99,7 @@ class OcorrenciaServico:
         self.categorias = CategoriaRepositorio(db)
         self.historicos = HistoricoStatusRepositorio(db)
         self.usuarios = UsuarioRepositorio(db)
+        self.auditoria = AuditoriaRepositorio(db)
 
     # ---------- Consultas públicas ----------
 
@@ -255,6 +270,7 @@ class OcorrenciaServico:
     def alterar(self, ocorrencia_id: int, dados: OcorrenciaAlteracao, usuario: Usuario) -> Ocorrencia:
         exigir_gestor(usuario)
         ocorrencia = self.obter(ocorrencia_id)
+        antes = _campos_editaveis(ocorrencia)
         if dados.categoria_id != ocorrencia.categoria_id:
             ocorrencia.categoria = self._obter_categoria_ativa(dados.categoria_id)
         ocorrencia.titulo = dados.titulo
@@ -263,6 +279,10 @@ class OcorrenciaServico:
         ocorrencia.bairro = dados.bairro
         ocorrencia.latitude = dados.latitude
         ocorrencia.longitude = dados.longitude
+        self.db.flush()
+        depois = _campos_editaveis(ocorrencia)
+        mudou = {campo: {"antes": antes[campo], "depois": depois[campo]} for campo in antes if antes[campo] != depois[campo]}
+        self.auditoria.registrar("PROBLEMA_ALTERADO", usuario.id, "ocorrencia", ocorrencia.id, mudou)
         self.db.commit()
         return self.obter(ocorrencia.id)
 
@@ -270,6 +290,13 @@ class OcorrenciaServico:
         exigir_gestor(usuario)
         ocorrencia = self.obter(ocorrencia_id)
         arquivos = self.fotos.arquivos_da_ocorrencia(ocorrencia.id)
+        self.auditoria.registrar(
+            "PROBLEMA_EXCLUIDO",
+            usuario.id,
+            "ocorrencia",
+            ocorrencia.id,
+            {"titulo": ocorrencia.titulo, "reportes": self.ocorrencias.total_reportes(ocorrencia.id)},
+        )
         self.ocorrencias.excluir(ocorrencia)
         self.db.commit()
         for nome_arquivo in arquivos:
@@ -308,8 +335,60 @@ class OcorrenciaServico:
                 comentario=dados.comentario or None,
             )
         )
+        self.auditoria.registrar(
+            "STATUS_ALTERADO", usuario.id, "ocorrencia", ocorrencia.id, {"de": atual.value, "para": novo.value}
+        )
         self.db.commit()
         return self.obter(ocorrencia.id)
+
+    def mesclar(self, destino_id: int, origem_id: int, usuario: Usuario) -> Ocorrencia:
+        """Junta dois registros do mesmo problema: os reportes da origem passam para o destino.
+
+        Quem reportou os dois fica só com o reporte do destino (o da origem é descartado,
+        com as fotos), para continuar contando uma vez só. A origem é excluída.
+        """
+        exigir_gestor(usuario)
+        if destino_id == origem_id:
+            raise DadosInvalidos("Escolha dois problemas diferentes para mesclar.", "MESCLAGEM_INVALIDA")
+        # Trava os dois sempre na mesma ordem (menor id primeiro): duas mesclagens cruzadas
+        # simultâneas esperam uma pela outra em vez de travarem para sempre (deadlock).
+        for ocorrencia_id in sorted((destino_id, origem_id)):
+            self.ocorrencias.travar(ocorrencia_id)
+        destino, origem = self.obter(destino_id), self.obter(origem_id)
+        self.db.refresh(destino)
+        self.db.refresh(origem)
+        if destino.finalizada or origem.finalizada:
+            self.db.rollback()
+            raise Conflito("Só é possível mesclar problemas que ainda não foram encerrados.", "PROBLEMA_ENCERRADO")
+
+        quem_ja_reportou = {reporte.usuario_id for reporte in destino.reportes}
+        movidos, descartados, arquivos_descartados = 0, 0, []
+        for reporte in list(origem.reportes):
+            if reporte.usuario_id in quem_ja_reportou:
+                arquivos_descartados += [foto.nome_arquivo for foto in reporte.fotos]
+                self.db.delete(reporte)
+                descartados += 1
+            else:
+                reporte.ocorrencia = destino
+                movidos += 1
+        self.db.flush()
+        self.auditoria.registrar(
+            "PROBLEMA_MESCLADO",
+            usuario.id,
+            "ocorrencia",
+            destino.id,
+            {
+                "origem_id": origem.id,
+                "origem_titulo": origem.titulo,
+                "reportes_movidos": movidos,
+                "reportes_descartados": descartados,
+            },
+        )
+        self.ocorrencias.excluir(origem)
+        self.db.commit()
+        for nome_arquivo in arquivos_descartados:
+            self.armazenamento.excluir(nome_arquivo)
+        return self.obter(destino.id)
 
     def _obter_categoria_ativa(self, categoria_id: int) -> Categoria:
         categoria = self.categorias.obter(categoria_id)

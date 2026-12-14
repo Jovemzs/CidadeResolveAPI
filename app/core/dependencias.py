@@ -2,15 +2,17 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import obter_configuracoes
 from app.core.excecoes import NaoAutenticado
+from app.core.limites import Limitador
 from app.db.sessao import SessaoLocal
 from app.models import Usuario
 from app.services.armazenamento import ArmazenamentoFotos, ArmazenamentoFotosDisco
+from app.services.auditoria import AuditoriaServico
 from app.services.auth import AuthServico
 from app.services.categoria import CategoriaServico
 from app.services.indicadores import IndicadoresServico
@@ -68,6 +70,10 @@ def obter_indicadores_servico(db: SessaoDb) -> IndicadoresServico:
     return IndicadoresServico(db)
 
 
+def obter_auditoria_servico(db: SessaoDb) -> AuditoriaServico:
+    return AuditoriaServico(db)
+
+
 def obter_usuario_opcional(
     credenciais: Credenciais, servico: Annotated[AuthServico, Depends(obter_auth_servico)]
 ) -> Usuario | None:
@@ -87,3 +93,30 @@ def obter_usuario_atual(
 
 UsuarioAtual = Annotated[Usuario, Depends(obter_usuario_atual)]
 UsuarioOpcional = Annotated[Usuario | None, Depends(obter_usuario_opcional)]
+
+
+# ---------- Limite de requisições ----------
+
+
+@lru_cache
+def obter_limitador() -> Limitador:
+    return Limitador(ativo=obter_configuracoes().limites_ativos)
+
+
+def ip_do_cliente(request: Request) -> str:
+    # Atrás do proxy do Render, o uvicorn (--proxy-headers) já põe aqui o IP de quem chamou.
+    return request.client.host if request.client else "desconhecido"
+
+
+def limitar_por_ip(nome: str, maximo: int, janela_segundos: int):
+    def dependencia(request: Request, limitador: Annotated[Limitador, Depends(obter_limitador)]):
+        limitador.registrar(f"{nome}:ip:{ip_do_cliente(request)}", maximo, janela_segundos)
+
+    return Depends(dependencia)
+
+
+def limitar_por_usuario(nome: str, maximo: int, janela_segundos: int):
+    def dependencia(usuario: UsuarioAtual, limitador: Annotated[Limitador, Depends(obter_limitador)]):
+        limitador.registrar(f"{nome}:usuario:{usuario.id}", maximo, janela_segundos)
+
+    return Depends(dependencia)

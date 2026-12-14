@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.config import obter_configuracoes
 from app.core.documentos import cifrar_cpf, hash_cpf
 from app.core.excecoes import Conflito, DadosInvalidos, MuitasTentativas, NaoAutenticado, NaoEncontrado
-from app.core.seguranca import criar_token, gerar_hash_senha, ler_token, verificar_senha
+from app.core.seguranca import HASH_FALSO, criar_token, gerar_hash_senha, ler_token, verificar_senha
 from app.db.base import agora
 from app.models import CodigoVerificacao, Papel, Usuario
+from app.repositories.auditoria import AuditoriaRepositorio
 from app.repositories.usuario import CodigoVerificacaoRepositorio, UsuarioRepositorio
 from app.schemas.usuario import UsuarioRegistro
 from app.services.armazenamento import ArmazenamentoFotos
@@ -22,6 +23,8 @@ from app.services.sms import EnvioSms
 VALIDADE_CODIGO = timedelta(minutes=10)
 INTERVALO_REENVIO = timedelta(minutes=1)
 MAXIMO_TENTATIVAS_CODIGO = 5
+MAXIMO_FALHAS_LOGIN = 5
+DURACAO_BLOQUEIO = timedelta(minutes=15)
 
 # Qual restrição de unicidade estourou → qual erro devolver.
 CONFLITOS_UNICOS = {
@@ -43,6 +46,7 @@ class AuthServico:
         self.sms = sms
         self.usuarios = UsuarioRepositorio(db)
         self.codigos = CodigoVerificacaoRepositorio(db)
+        self.auditoria = AuditoriaRepositorio(db)
 
     # ---------- Cadastro ----------
 
@@ -102,11 +106,43 @@ class AuthServico:
 
     # ---------- Login ----------
 
-    def autenticar(self, email: str, senha: str) -> str:
-        usuario = self.usuarios.obter_por_email(email.strip())
-        if usuario is None or not verificar_senha(senha, usuario.senha_hash):
+    def autenticar(self, email: str, senha: str, ip: str | None = None) -> str:
+        """Confere e-mail e senha. Depois de 5 falhas seguidas, a conta fica 15 minutos bloqueada."""
+        usuario = self.usuarios.obter_por_email(email.strip().lower())
+        if usuario is None:
+            verificar_senha(senha, HASH_FALSO)  # mesmo custo de tempo de uma senha errada
+            self.auditoria.registrar("LOGIN_FALHOU", ip=ip, detalhes={"motivo": "conta inexistente"})
+            self.db.commit()
             raise NaoAutenticado("E-mail ou senha inválidos.", "CREDENCIAIS_INVALIDAS")
-        return criar_token(usuario.id)
+
+        # Trava a linha e relê: duas tentativas simultâneas não perdem a contagem de falhas.
+        self.usuarios.travar(usuario.id)
+        self.db.refresh(usuario)
+        momento = agora()
+        if usuario.bloqueado_ate and usuario.bloqueado_ate > momento:
+            self.db.rollback()
+            espera = int((usuario.bloqueado_ate - momento).total_seconds()) + 1
+            raise MuitasTentativas(
+                "Conta bloqueada por excesso de tentativas. Tente de novo mais tarde.",
+                "CONTA_BLOQUEADA",
+                tentar_novamente_em_segundos=espera,
+            )
+
+        if not verificar_senha(senha, usuario.senha_hash):
+            usuario.falhas_login += 1
+            self.auditoria.registrar("LOGIN_FALHOU", usuario.id, ip=ip, detalhes={"falhas": usuario.falhas_login})
+            if usuario.falhas_login >= MAXIMO_FALHAS_LOGIN:
+                usuario.falhas_login = 0
+                usuario.bloqueado_ate = momento + DURACAO_BLOQUEIO
+                self.auditoria.registrar("CONTA_BLOQUEADA", usuario.id, ip=ip)
+            self.db.commit()
+            raise NaoAutenticado("E-mail ou senha inválidos.", "CREDENCIAIS_INVALIDAS")
+
+        usuario.falhas_login = 0
+        usuario.bloqueado_ate = None
+        self.auditoria.registrar("LOGIN", usuario.id, ip=ip)
+        self.db.commit()
+        return criar_token(usuario.id, usuario.papel.value)
 
     def usuario_do_token(self, token: str) -> Usuario:
         usuario = self.usuarios.obter(ler_token(token))

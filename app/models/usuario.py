@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, String, Text, func
+from sqlalchemy import DateTime, Enum, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, agora
@@ -47,6 +47,10 @@ class Usuario(Base):
 
     # Base legal (LGPD): consentimento registrado no cadastro.
     aceite_termos_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Bloqueio temporário após falhas seguidas de login.
+    falhas_login: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def eh_gestor(self) -> bool:

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.cabecalhos import CabecalhosDeSeguranca
 from app.core.config import obter_configuracoes
 from app.core.excecoes import (
     ArquivoInvalido,
@@ -18,7 +19,7 @@ from app.core.excecoes import (
     NaoEncontrado,
     SemPermissao,
 )
-from app.routers import auth, categorias, fotos, indicadores, ocorrencias, reportes
+from app.routers import auditoria, auth, categorias, fotos, indicadores, ocorrencias, reportes
 
 PREFIXO = "/api/v1"
 
@@ -122,8 +123,10 @@ def criar_aplicacao() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # HSTS só em produção: em dev (http://localhost) faria o navegador exigir HTTPS.
+    app.add_middleware(CabecalhosDeSeguranca, hsts=not obter_configuracoes().eh_dev)
 
-    for modulo in (auth, categorias, ocorrencias, reportes, fotos, indicadores):
+    for modulo in (auth, categorias, ocorrencias, reportes, fotos, indicadores, auditoria):
         app.include_router(modulo.router, prefix=PREFIXO)
 
     @app.get("/saude", tags=["Infraestrutura"], summary="Verifica se a API está no ar")

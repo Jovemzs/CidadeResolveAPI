@@ -1,3 +1,4 @@
+from app.models.auditoria import Auditoria
 from app.models.categoria import Categoria
 from app.models.codigo_verificacao import CodigoVerificacao
 from app.models.enums import Papel, StatusOcorrencia
@@ -8,6 +9,7 @@ from app.models.reporte import Reporte
 from app.models.usuario import Usuario
 
 __all__ = [
+    "Auditoria",
     "Categoria",
     "CodigoVerificacao",
     "Foto",
