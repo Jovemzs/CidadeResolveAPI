@@ -1,0 +1,13 @@
+.venv
+.git
+.github
+tests
+docs
+postman
+uploads
+__pycache__
+*.pyc
+.env
+docker-compose.yml
+Dockerfile
+render.yaml

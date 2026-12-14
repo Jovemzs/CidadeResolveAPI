@@ -230,3 +230,14 @@ def test_token_expirado_e_recusado(cliente, cidadao):
     resposta = cliente.get("/api/v1/auth/eu", headers={"Authorization": f"Bearer {token}"})
 
     assert resposta.status_code == 401
+
+
+def test_ip_na_vercel_vem_do_x_real_ip(monkeypatch):
+    from starlette.requests import Request
+
+    from app.core.dependencias import ip_do_cliente
+
+    escopo = {"type": "http", "headers": [(b"x-real-ip", b"203.0.113.9")], "client": ("10.0.0.1", 1)}
+    assert ip_do_cliente(Request(escopo)) == "10.0.0.1"
+    monkeypatch.setenv("VERCEL", "1")
+    assert ip_do_cliente(Request(escopo)) == "203.0.113.9"

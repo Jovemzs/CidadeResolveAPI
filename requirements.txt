@@ -11,3 +11,4 @@ bcrypt==5.0.0
 python-multipart==0.0.32
 cryptography==51.0.1
 pillow==13.0.0
+vercel==0.13.6

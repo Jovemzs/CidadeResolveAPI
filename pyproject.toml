@@ -1,0 +1,7 @@
+# Configuração do deploy na Vercel. As dependências ficam em requirements.txt.
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.vercel.scripts]
+# Roda depois de instalar as dependências: migrações, carga inicial e demonstração.
+build = "python -m app.preparar_deploy"

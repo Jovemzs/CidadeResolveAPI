@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
@@ -11,7 +12,7 @@ from app.core.excecoes import NaoAutenticado
 from app.core.limites import Limitador
 from app.db.sessao import SessaoLocal
 from app.models import Usuario
-from app.services.armazenamento import ArmazenamentoFotos, ArmazenamentoFotosDisco
+from app.services.armazenamento import ArmazenamentoFotos, criar_armazenamento
 from app.services.auditoria import AuditoriaServico
 from app.services.auth import AuthServico
 from app.services.categoria import CategoriaServico
@@ -37,7 +38,7 @@ Credenciais = Annotated[HTTPAuthorizationCredentials | None, Depends(esquema_bea
 
 @lru_cache
 def obter_armazenamento() -> ArmazenamentoFotos:
-    return ArmazenamentoFotosDisco(obter_configuracoes().upload_dir)
+    return criar_armazenamento(obter_configuracoes())
 
 
 Armazenamento = Annotated[ArmazenamentoFotos, Depends(obter_armazenamento)]
@@ -104,6 +105,10 @@ def obter_limitador() -> Limitador:
 
 
 def ip_do_cliente(request: Request) -> str:
+    # Na Vercel, o proxy dela sobrescreve X-Real-IP com o IP de quem chamou (o cliente
+    # não consegue forjar). Fora dela, só o uvicorn (--proxy-headers) decide.
+    if os.environ.get("VERCEL") and request.headers.get("x-real-ip"):
+        return request.headers["x-real-ip"]
     # Atrás do proxy do Render, o uvicorn (--proxy-headers) já põe aqui o IP de quem chamou.
     return request.client.host if request.client else "desconhecido"
 

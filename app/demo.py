@@ -26,7 +26,7 @@ from app.repositories.categoria import CategoriaRepositorio
 from app.repositories.usuario import UsuarioRepositorio
 from app.schemas.ocorrencia import OcorrenciaCriacao, StatusEntrada
 from app.seed import executar_carga
-from app.services.armazenamento import ArmazenamentoFotosDisco
+from app.services.armazenamento import criar_armazenamento
 from app.services.ocorrencia import OcorrenciaServico
 
 SENHA_DEMO = "demo12345"
@@ -148,7 +148,7 @@ def gerar_moradores(db, quantidade: int) -> list[Usuario]:
 
 def executar_demo() -> None:
     config = obter_configuracoes()
-    armazenamento = ArmazenamentoFotosDisco(config.upload_dir)
+    armazenamento = criar_armazenamento(config)
     sorteio = random.Random(42)
     with SessaoLocal() as db:
         executar_carga(db)

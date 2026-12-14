@@ -88,7 +88,7 @@ def enviar_codigo(usuario: UsuarioAtual, servico: Servico):
     return EnvioCodigoSaida(
         mensagem="Enviamos um código de 6 números por SMS para o seu celular.",
         expira_em_segundos=int(VALIDADE_CODIGO.total_seconds()),
-        codigo_dev=codigo if obter_configuracoes().eh_dev else None,
+        codigo_dev=codigo if (obter_configuracoes().eh_dev or obter_configuracoes().sms_codigo_na_tela) else None,
     )
 
 

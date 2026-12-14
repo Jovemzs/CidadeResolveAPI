@@ -13,6 +13,8 @@ class Configuracoes(BaseSettings):
     jwt_secret: str
     jwt_expira_minutos: int = 60
     upload_dir: str = "uploads"
+    # Preenchido pela Vercel ao ligar um store do Blob ao projeto: as fotos vão para lá.
+    blob_read_write_token: str | None = None
     gestor_email: str | None = None
     gestor_senha: str | None = None
     # Origens (sites) autorizadas a chamar a API pelo navegador, separadas por vírgula.
@@ -33,6 +35,10 @@ class Configuracoes(BaseSettings):
     # Limite de requisições por IP e por usuário (429 MUITAS_TENTATIVAS). Desligue só para
     # teste de carga, em que centenas de usuários simulados saem do mesmo IP.
     limites_ativos: bool = True
+
+    # Mostra o código de verificação na tela mesmo em produção. Só para demonstração:
+    # o SMS é simulado, então sem isto ninguém consegue concluir o cadastro no site publicado.
+    sms_codigo_na_tela: bool = False
 
     @property
     def lista_cors_origens(self) -> list[str]:

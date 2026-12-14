@@ -312,6 +312,15 @@ def test_codigo_dev_nao_aparece_em_producao(cliente, cadastrada, monkeypatch):
     assert "codigo_dev" not in resposta.json()
 
 
+def test_codigo_na_tela_em_producao_quando_ligado(cliente, cadastrada, monkeypatch):
+    from app.core.config import obter_configuracoes
+
+    monkeypatch.setattr(obter_configuracoes(), "ambiente", "producao")
+    monkeypatch.setattr(obter_configuracoes(), "sms_codigo_na_tela", True)
+
+    assert enviar_codigo(cliente, cadastrada).json()["codigo_dev"]
+
+
 def test_codigo_errado_conta_tentativas_e_bloqueia(cliente, cadastrada):
     codigo = enviar_codigo(cliente, cadastrada).json()["codigo_dev"]
     errado = "000000" if codigo != "000000" else "111111"
