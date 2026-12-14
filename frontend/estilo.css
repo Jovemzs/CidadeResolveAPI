@@ -626,3 +626,6 @@ td .acoes { justify-content: flex-end; }
   .lista-com-mapa > :last-child { order: -1; }
   .paginacao { justify-content: center; }
 }
+
+/* Telas estreitas: o topo deixa de ser fixo para não tomar um terço da tela. */
+@media (max-width: 600px) { .topo { position: static; } }

@@ -139,7 +139,8 @@ async function renderizar() {
     await rota.pagina.render(principal, contexto);
   } catch (erro) {
     if (!contexto.ehAtual()) return;
-    desenhar(principal, estadoErro("Não foi possível abrir esta página", erro.message));
+    const naoExiste = erro.status === 404;
+    desenhar(principal, estadoErro(naoExiste ? "Página não encontrada" : "Não foi possível abrir esta página", erro.message, { tentarDeNovo: !naoExiste }));
     principal.querySelector('[data-acao="tentar-de-novo"]')?.addEventListener("click", renderizar);
   }
   principal.focus({ preventScroll: true });

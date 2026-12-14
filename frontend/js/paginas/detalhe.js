@@ -113,8 +113,13 @@ function iniciarReportes(raiz, reportes) {
         const r = reportes[Number(item.dataset.indice)];
         const extras = item.querySelector("[data-fotos]");
         extras.insertAdjacentHTML("beforeend", String(gradeFotos(r.fotos.slice(FOTOS_POR_REPORTE), { rotulo: `Mais uma foto do reporte de ${r.autor}` })));
+        const primeiraNova = extras.querySelectorAll("img, a")[FOTOS_POR_REPORTE];
         carregarFotosPrivadas(extras);
         evento.currentTarget.remove();
+        if (primeiraNova) {
+          if (!primeiraNova.matches("a, button")) primeiraNova.setAttribute("tabindex", "-1");
+          primeiraNova.focus();
+        } else extras.focus?.();
       });
     });
     const restantes = reportes.length - mostrados;

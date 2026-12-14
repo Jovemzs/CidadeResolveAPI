@@ -96,7 +96,7 @@ function candidatos(lista) {
   const [primeiro] = lista;
   return h`
     <div class="candidatos" role="region" aria-labelledby="titulo-candidatos">
-      <h2 id="titulo-candidatos" tabindex="-1">Já existem ${plural(primeiro.total_reportes, "reporte", "reportes")} deste problema aqui. É este?</h2>
+      <h2 id="titulo-candidatos" tabindex="-1">${lista.length > 1 ? `Já existem ${lista.length} problemas parecidos aqui perto. É algum destes?` : `Já existem ${plural(primeiro.total_reportes, "reporte", "reportes")} deste problema aqui. É este?`}</h2>
       <ul class="cartoes">
         ${lista.map((c) => h`
           <li class="cartao cartao-candidato">

@@ -3,7 +3,7 @@
 // têm dados pessoais e fotos privadas, nem o Swagger.
 // Ao mudar qualquer arquivo do site, troque a versão: o cache antigo é apagado.
 
-const VERSAO = "cidaderesolve-casca-v2.1.0";
+const VERSAO = "cidaderesolve-casca-v2.1.1";
 const CASCA = [
   "/",
   "/index.html",

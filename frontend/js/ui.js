@@ -109,14 +109,22 @@ export function estadoErro(titulo, mensagem, { tentarDeNovo = true } = {}) {
 }
 
 /** Mostra os erros devolvidos pela API junto dos campos do formulário. */
+let contadorErros = 0;
+
 export function exibirErros(formulario, erro) {
   limparErros(formulario);
   const semCampo = [];
   for (const detalhe of erro.detalhes || []) {
     const campo = formulario.elements[detalhe.campo];
     if (campo && campo.type !== "hidden" && campo.insertAdjacentHTML) {
+      // O erro fica fora do <label> e ligado ao campo por aria-describedby: o leitor de
+      // tela lê "CPF, inválido, CPF inválido. Confira…" sem misturar no nome do campo.
+      const id = `erro-campo-${++contadorErros}`;
       campo.setAttribute("aria-invalid", "true");
-      campo.insertAdjacentHTML("afterend", `<p class="erro-campo">${esc(detalhe.mensagem)}</p>`);
+      campo.dataset.descricaoOriginal = campo.getAttribute("aria-describedby") || "";
+      campo.setAttribute("aria-describedby", `${id} ${campo.dataset.descricaoOriginal}`.trim());
+      const ancora = campo.closest("label") || campo;
+      ancora.insertAdjacentHTML("afterend", `<p class="erro-campo" id="${id}">${esc(detalhe.mensagem)}</p>`);
     } else {
       semCampo.push(detalhe.mensagem);
     }
@@ -129,12 +137,24 @@ export function exibirErros(formulario, erro) {
     geral.textContent = erro.message;
   }
   geral.hidden = false;
-  formulario.querySelector('[aria-invalid="true"]')?.focus();
+  // Anunciado pelo leitor de tela; sem campo inválido, o foco vai para a mensagem (o botão
+  // de envio ficou desabilitado durante a requisição e o foco tinha caído no <body>).
+  geral.setAttribute("role", "alert");
+  geral.setAttribute("tabindex", "-1");
+  const invalido = formulario.querySelector('[aria-invalid="true"]');
+  (invalido || geral).focus();
 }
 
 export function limparErros(formulario) {
   formulario.querySelectorAll(".erro-campo").forEach((e) => e.remove());
-  formulario.querySelectorAll('[aria-invalid="true"]').forEach((e) => e.removeAttribute("aria-invalid"));
+  formulario.querySelectorAll('[aria-invalid="true"]').forEach((e) => {
+    e.removeAttribute("aria-invalid");
+    if ("descricaoOriginal" in e.dataset) {
+      if (e.dataset.descricaoOriginal) e.setAttribute("aria-describedby", e.dataset.descricaoOriginal);
+      else e.removeAttribute("aria-describedby");
+      delete e.dataset.descricaoOriginal;
+    }
+  });
   const geral = formulario.querySelector(".erro-geral");
   if (geral) geral.hidden = true;
 }

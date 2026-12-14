@@ -92,5 +92,15 @@ export function criarSeletorDePonto(elemento, inicial, aoMudar) {
 
   if (temInicial) definir(inicial.latitude, inicial.longitude);
   mapa.on("click", (evento) => definir(evento.latlng.lat, evento.latlng.lng));
+  // Teclado: as setas movem o mapa (Leaflet) e Enter ou Espaço marca o centro.
+  const container = mapa.getContainer();
+  container.setAttribute("aria-label", "Mapa para marcar o local. Use as setas para mover e Enter ou Espaço para marcar o centro do mapa.");
+  container.addEventListener("keydown", (evento) => {
+    if (evento.target !== container || (evento.key !== "Enter" && evento.key !== " ")) return;
+    evento.preventDefault();
+    const centro = mapa.getCenter();
+    definir(centro.lat, centro.lng);
+  });
+  elemento.insertAdjacentHTML("afterend", '<p class="dica">Sem mouse? Foque o mapa, mova com as setas e aperte Enter para marcar o centro.</p>');
   return { definir, limpar };
 }
