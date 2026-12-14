@@ -2,26 +2,15 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.excecoes import ArquivoInvalido, Conflito, NaoEncontrado
+from app.core.excecoes import Conflito, NaoEncontrado
 from app.models import Foto, Usuario
 from app.repositories.foto import FotoRepositorio
 from app.repositories.ocorrencia import OcorrenciaRepositorio
 from app.services.armazenamento import ArmazenamentoFotos
+from app.services.imagem import validar_imagem
 from app.services.permissoes import exigir_pode_modificar
 
-TAMANHO_MAXIMO_BYTES = 5 * 1024 * 1024
 MAXIMO_FOTOS_POR_OCORRENCIA = 5
-
-
-def detectar_tipo(conteudo: bytes) -> tuple[str, str] | None:
-    """Identifica o tipo pela assinatura do arquivo. Devolve (tipo_conteudo, extensão)."""
-    if conteudo.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg", ".jpg"
-    if conteudo.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png", ".png"
-    if conteudo[:4] == b"RIFF" and conteudo[8:12] == b"WEBP":
-        return "image/webp", ".webp"
-    return None
 
 
 class FotoServico:
@@ -37,29 +26,22 @@ class FotoServico:
             raise NaoEncontrado("Ocorrência não encontrada.", "OCORRENCIA_NAO_ENCONTRADA")
         exigir_pode_modificar(usuario, ocorrencia)
 
-        if len(conteudo) > TAMANHO_MAXIMO_BYTES:
-            raise ArquivoInvalido("A foto deve ter no máximo 5 MB.", "ARQUIVO_MUITO_GRANDE")
-        tipo = detectar_tipo(conteudo)
-        if tipo is None:
-            raise ArquivoInvalido(
-                "Tipo de arquivo não aceito. Envie JPEG, PNG ou WebP.", "TIPO_DE_ARQUIVO_INVALIDO"
-            )
+        imagem = validar_imagem(conteudo)
         if self.fotos.contar_por_ocorrencia(ocorrencia.id) >= MAXIMO_FOTOS_POR_OCORRENCIA:
             raise Conflito(
                 f"A ocorrência já tem o máximo de {MAXIMO_FOTOS_POR_OCORRENCIA} fotos.",
                 "LIMITE_DE_FOTOS",
             )
 
-        tipo_conteudo, extensao = tipo
-        nome_arquivo = f"{uuid.uuid4().hex}{extensao}"
-        self.armazenamento.salvar(nome_arquivo, conteudo)
+        nome_arquivo = f"{uuid.uuid4().hex}{imagem.extensao}"
+        self.armazenamento.salvar(nome_arquivo, imagem.conteudo)
         try:
             foto = self.fotos.adicionar(
                 Foto(
                     ocorrencia_id=ocorrencia.id,
                     nome_arquivo=nome_arquivo,
-                    tipo_conteudo=tipo_conteudo,
-                    tamanho_bytes=len(conteudo),
+                    tipo_conteudo=imagem.tipo_conteudo,
+                    tamanho_bytes=len(imagem.conteudo),
                 )
             )
             self.db.commit()
@@ -68,6 +50,16 @@ class FotoServico:
             self.armazenamento.excluir(nome_arquivo)
             raise
         return foto
+
+    def arquivo(self, foto_id: int, usuario: Usuario) -> tuple[bytes, str]:
+        foto = self.fotos.obter(foto_id)
+        # Para quem não pode ver, a foto simplesmente não existe (não revela o id).
+        if foto is None or not (usuario.eh_gestor or foto.ocorrencia.autor_id == usuario.id):
+            raise NaoEncontrado("Foto não encontrada.", "FOTO_NAO_ENCONTRADA")
+        conteudo = self.armazenamento.ler(foto.nome_arquivo)
+        if conteudo is None:
+            raise NaoEncontrado("Arquivo da foto não encontrado.", "FOTO_NAO_ENCONTRADA")
+        return conteudo, foto.tipo_conteudo
 
     def excluir(self, foto_id: int, usuario: Usuario) -> None:
         foto = self.fotos.obter(foto_id)

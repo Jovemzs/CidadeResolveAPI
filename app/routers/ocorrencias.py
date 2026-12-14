@@ -18,7 +18,8 @@ from app.schemas.ocorrencia import (
     PaginaOcorrencias,
     StatusEntrada,
 )
-from app.services.foto import TAMANHO_MAXIMO_BYTES, FotoServico
+from app.services.foto import FotoServico
+from app.services.imagem import TAMANHO_MAXIMO_BYTES
 from app.services.ocorrencia import OcorrenciaServico
 
 router = APIRouter(prefix="/ocorrencias", tags=["Ocorrências"])
@@ -30,7 +31,7 @@ ServicoFotos = Annotated[FotoServico, Depends(obter_foto_servico)]
 def montar_foto(foto: Foto, request: Request) -> FotoSaida:
     return FotoSaida(
         id=foto.id,
-        url=f"{str(request.base_url).rstrip('/')}/uploads/{foto.nome_arquivo}",
+        url=f"{str(request.base_url).rstrip('/')}/api/v1/fotos/{foto.id}/arquivo",
         tipo_conteudo=foto.tipo_conteudo,
         tamanho_bytes=foto.tamanho_bytes,
         criado_em=foto.criado_em,

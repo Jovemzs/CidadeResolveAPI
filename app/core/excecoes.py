@@ -4,11 +4,13 @@
 class ErroNegocio(Exception):
     codigo = "ERRO_NEGOCIO"
 
-    def __init__(self, mensagem: str, codigo: str | None = None):
+    def __init__(self, mensagem: str, codigo: str | None = None, **extras):
         super().__init__(mensagem)
         self.mensagem = mensagem
         if codigo:
             self.codigo = codigo
+        # Dados adicionais que vão junto no corpo do erro (ex.: candidatos próximos).
+        self.extras = extras
 
 
 class DadosInvalidos(ErroNegocio):
@@ -33,3 +35,7 @@ class NaoEncontrado(ErroNegocio):
 
 class Conflito(ErroNegocio):
     codigo = "CONFLITO"
+
+
+class MuitasTentativas(ErroNegocio):
+    codigo = "MUITAS_TENTATIVAS"

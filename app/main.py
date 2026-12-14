@@ -13,6 +13,7 @@ from app.core.excecoes import (
     Conflito,
     DadosInvalidos,
     ErroNegocio,
+    MuitasTentativas,
     NaoAutenticado,
     NaoEncontrado,
     SemPermissao,
@@ -28,6 +29,7 @@ STATUS_POR_ERRO: dict[type[ErroNegocio], int] = {
     NaoEncontrado: 404,
     Conflito: 409,
     DadosInvalidos: 422,
+    MuitasTentativas: 429,
 }
 
 CODIGO_POR_STATUS = {401: "NAO_AUTENTICADO", 403: "SEM_PERMISSAO", 404: "NAO_ENCONTRADO"}
@@ -82,7 +84,7 @@ def registrar_handlers(app: FastAPI) -> None:
         status = next(
             (codigo for tipo, codigo in STATUS_POR_ERRO.items() if isinstance(erro, tipo)), 400
         )
-        resposta = resposta_erro(status, erro.codigo, erro.mensagem)
+        resposta = resposta_erro(status, erro.codigo, erro.mensagem, **erro.extras)
         if status == 401:
             resposta.headers["WWW-Authenticate"] = "Bearer"
         return resposta
@@ -111,7 +113,7 @@ def criar_aplicacao() -> FastAPI:
             "Web Service REST para registrar e acompanhar ocorrências urbanas. "
             "Protótipo acadêmico, sem integração oficial com prefeituras."
         ),
-        version="1.0.0",
+        version="2.0.0",
     )
     registrar_handlers(app)
     app.add_middleware(
@@ -128,9 +130,8 @@ def criar_aplicacao() -> FastAPI:
     def saude():
         return {"status": "ok"}
 
-    diretorio_uploads = Path(obter_configuracoes().upload_dir)
-    diretorio_uploads.mkdir(parents=True, exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory=diretorio_uploads), name="uploads")
+    # Não há rota pública para /uploads: fotos são dados pessoais e só saem por endpoints
+    # autenticados que conferem a permissão (GET /auth/eu/foto e GET /fotos/{id}/arquivo).
 
     # O site (front-end) é servido na raiz. Fica por último para não encobrir as rotas acima.
     if DIRETORIO_FRONTEND.is_dir():

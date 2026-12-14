@@ -3,6 +3,8 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+AMBIENTES = ("dev", "producao")
+
 
 class Configuracoes(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -16,9 +18,29 @@ class Configuracoes(BaseSettings):
     # Origens (sites) autorizadas a chamar a API pelo navegador, separadas por vírgula.
     cors_origens: str = "http://localhost:5173,http://localhost:3000"
 
+    # "dev" mostra o código de verificação na resposta (para testar no Postman).
+    # O padrão é "producao": se a variável faltar, o sistema fecha em vez de abrir.
+    ambiente: str = "producao"
+
+    # Segredos do CPF. Trocar qualquer um deles depois de ter dados torna os CPFs ilegíveis.
+    cpf_pepper: str  # chave do HMAC que gera o cpf_hash (unicidade e busca)
+    cpf_chave: str  # origem da chave Fernet que cifra o CPF
+
+    raio_duplicidade_metros: float = 50
+    # Limites do termômetro: VERDE < 1º ≤ AMARELO < 2º ≤ LARANJA < 3º ≤ VERMELHO.
+    termometro_faixas: str = "50,100,200"
+
     @property
     def lista_cors_origens(self) -> list[str]:
         return [origem.strip() for origem in self.cors_origens.split(",") if origem.strip()]
+
+    @property
+    def eh_dev(self) -> bool:
+        return self.ambiente == "dev"
+
+    @property
+    def faixas_termometro(self) -> tuple[int, int, int]:
+        return tuple(int(parte) for parte in self.termometro_faixas.split(","))  # type: ignore[return-value]
 
     @field_validator("database_url")
     @classmethod
@@ -27,6 +49,32 @@ class Configuracoes(BaseSettings):
         for prefixo in ("postgres://", "postgresql://"):
             if valor.startswith(prefixo):
                 return "postgresql+psycopg://" + valor[len(prefixo):]
+        return valor
+
+    @field_validator("ambiente")
+    @classmethod
+    def ambiente_conhecido(cls, valor: str) -> str:
+        valor = valor.strip().lower()
+        if valor not in AMBIENTES:
+            raise ValueError(f"AMBIENTE deve ser um de: {', '.join(AMBIENTES)}.")
+        return valor
+
+    @field_validator("cpf_pepper", "cpf_chave")
+    @classmethod
+    def segredo_com_tamanho_minimo(cls, valor: str) -> str:
+        if len(valor) < 16:
+            raise ValueError("CPF_PEPPER e CPF_CHAVE precisam de pelo menos 16 caracteres.")
+        return valor
+
+    @field_validator("termometro_faixas")
+    @classmethod
+    def faixas_validas(cls, valor: str) -> str:
+        try:
+            faixas = [int(parte) for parte in valor.split(",")]
+        except ValueError:
+            raise ValueError("TERMOMETRO_FAIXAS deve ter três números inteiros, ex.: 50,100,200.")
+        if len(faixas) != 3 or not 0 < faixas[0] < faixas[1] < faixas[2]:
+            raise ValueError("TERMOMETRO_FAIXAS deve ter três números crescentes, ex.: 50,100,200.")
         return valor
 
 

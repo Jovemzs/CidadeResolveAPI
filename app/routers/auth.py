@@ -1,24 +1,40 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Form, UploadFile, status
+from pydantic import Field
 
+from app.core.config import obter_configuracoes
 from app.core.dependencias import UsuarioAtual, obter_auth_servico
-from app.schemas.usuario import LoginEntrada, TokenSaida, UsuarioRegistro, UsuarioSaida
-from app.services.auth import AuthServico
+from app.routers.arquivos import ler_upload, resposta_arquivo_privado
+from app.schemas.usuario import (
+    CodigoEntrada,
+    EnvioCodigoSaida,
+    LoginEntrada,
+    TokenSaida,
+    UsuarioRegistro,
+    UsuarioSaida,
+)
+from app.services.auth import VALIDADE_CODIGO, AuthServico
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 Servico = Annotated[AuthServico, Depends(obter_auth_servico)]
 
 
+class RegistroFormulario(UsuarioRegistro):
+    """Os campos do cadastro mais a foto, todos no mesmo formulário multipart."""
+
+    foto: UploadFile = Field(description="Foto de perfil: JPEG, PNG ou WebP de até 5 MB")
+
+
 @router.post(
     "/registro",
     response_model=UsuarioSaida,
     status_code=status.HTTP_201_CREATED,
-    summary="Cria usuário cidadão",
+    summary="Cria usuário cidadão (multipart, com foto de perfil)",
 )
-def registrar(dados: UsuarioRegistro, servico: Servico):
-    return servico.registrar(dados)
+def registrar(dados: Annotated[RegistroFormulario, Form()], servico: Servico):
+    return UsuarioSaida.de(servico.registrar(dados, ler_upload(dados.foto)))
 
 
 @router.post("/login", response_model=TokenSaida, summary="Devolve token JWT")
@@ -28,4 +44,31 @@ def login(dados: LoginEntrada, servico: Servico):
 
 @router.get("/eu", response_model=UsuarioSaida, summary="Dados do usuário logado")
 def eu(usuario: UsuarioAtual):
-    return usuario
+    return UsuarioSaida.de(usuario)
+
+
+@router.get("/eu/foto", summary="Foto de perfil do usuário logado (privada)")
+def minha_foto(usuario: UsuarioAtual, servico: Servico):
+    return resposta_arquivo_privado(*servico.foto_perfil(usuario))
+
+
+@router.post(
+    "/telefone/enviar-codigo",
+    response_model=EnvioCodigoSaida,
+    response_model_exclude_none=True,
+    summary="Envia o código de verificação por SMS (simulado)",
+)
+def enviar_codigo(usuario: UsuarioAtual, servico: Servico):
+    codigo = servico.enviar_codigo(usuario)
+    return EnvioCodigoSaida(
+        mensagem="Enviamos um código de 6 números por SMS para o seu celular.",
+        expira_em_segundos=int(VALIDADE_CODIGO.total_seconds()),
+        codigo_dev=codigo if obter_configuracoes().eh_dev else None,
+    )
+
+
+@router.post(
+    "/telefone/confirmar", response_model=UsuarioSaida, summary="Confirma o código recebido por SMS"
+)
+def confirmar_codigo(dados: CodigoEntrada, usuario: UsuarioAtual, servico: Servico):
+    return UsuarioSaida.de(servico.confirmar_codigo(usuario, dados.codigo))

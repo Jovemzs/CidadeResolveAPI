@@ -29,6 +29,12 @@ services:
       GESTOR_EMAIL: ${GESTOR_EMAIL:-gestor@cidaderesolve.com}
       GESTOR_SENHA: ${GESTOR_SENHA:-gestor12345}
       CORS_ORIGENS: ${CORS_ORIGENS:-http://localhost:5173,http://localhost:3000}
+      # Local é ambiente de desenvolvimento: o código de verificação volta na resposta.
+      AMBIENTE: ${AMBIENTE:-dev}
+      CPF_PEPPER: ${CPF_PEPPER:-pepper-de-desenvolvimento-local-troque}
+      CPF_CHAVE: ${CPF_CHAVE:-chave-de-desenvolvimento-local-troque}
+      RAIO_DUPLICIDADE_METROS: ${RAIO_DUPLICIDADE_METROS:-50}
+      TERMOMETRO_FAIXAS: ${TERMOMETRO_FAIXAS:-50,100,200}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:

@@ -16,6 +16,7 @@ from app.services.categoria import CategoriaServico
 from app.services.foto import FotoServico
 from app.services.indicadores import IndicadoresServico
 from app.services.ocorrencia import OcorrenciaServico
+from app.services.sms import EnvioSms, SmsSimulado
 
 esquema_bearer = HTTPBearer(auto_error=False, description="Token JWT obtido em /api/v1/auth/login")
 
@@ -40,8 +41,15 @@ def obter_armazenamento() -> ArmazenamentoFotos:
 Armazenamento = Annotated[ArmazenamentoFotos, Depends(obter_armazenamento)]
 
 
-def obter_auth_servico(db: SessaoDb) -> AuthServico:
-    return AuthServico(db)
+@lru_cache
+def obter_sms() -> EnvioSms:
+    return SmsSimulado()
+
+
+def obter_auth_servico(
+    db: SessaoDb, armazenamento: Armazenamento, sms: Annotated[EnvioSms, Depends(obter_sms)]
+) -> AuthServico:
+    return AuthServico(db, armazenamento, sms)
 
 
 def obter_categoria_servico(db: SessaoDb) -> CategoriaServico:

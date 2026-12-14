@@ -27,14 +27,15 @@ def test_upload_valido(
     foto = resposta.json()
     assert foto["tipo_conteudo"] == tipo
     assert foto["tamanho_bytes"] == len(conteudo)
+    assert foto["url"] == f"http://testserver/api/v1/fotos/{foto['id']}/arquivo"
     # Nome gerado pelo servidor, nunca o enviado pelo cliente.
-    nome_arquivo = foto["url"].rsplit("/", 1)[1]
-    assert foto["url"] == f"http://testserver/uploads/{nome_arquivo}"
-    assert nome_arquivo.endswith(extensao)
-    assert "minha" not in nome_arquivo
-    assert (diretorio_uploads / nome_arquivo).read_bytes() == conteudo
-    # A URL devolvida serve o arquivo.
-    assert cliente.get(foto["url"]).content == conteudo
+    [arquivo] = list(diretorio_uploads.iterdir())
+    assert arquivo.name.endswith(extensao)
+    assert "minha" not in arquivo.name
+    assert arquivo.read_bytes() == conteudo
+    # A URL devolvida serve o arquivo, mas só para quem pode ver.
+    assert cliente.get(foto["url"], headers=auth_cidadao).content == conteudo
+    assert cliente.get(foto["url"]).status_code == 401
 
 
 def test_foto_aparece_no_detalhe_da_ocorrencia(cliente, nova_ocorrencia, auth_cidadao):

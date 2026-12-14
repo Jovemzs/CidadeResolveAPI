@@ -20,15 +20,16 @@ def test_site_nao_encobre_a_api_nem_o_swagger(cliente):
 
 def test_mensagens_de_validacao_em_portugues(cliente):
     resposta = cliente.post(
-        "/api/v1/auth/registro", json={"nome": "A", "email": "nao-e-email", "senha": "123"}
+        "/api/v1/auth/registro",
+        data={"nome": "A", "email": "nao-e-email", "senha": "123", "cpf": "111.111.111-11"},
     )
 
     mensagens = {d["campo"]: d["mensagem"] for d in resposta.json()["erro"]["detalhes"]}
-    assert mensagens == {
-        "nome": "Deve ter pelo menos 2 caractere(s).",
-        "email": "Informe um e-mail válido.",
-        "senha": "Deve ter pelo menos 8 caractere(s).",
-    }
+    assert mensagens["nome"] == "Deve ter pelo menos 5 caractere(s)."
+    assert mensagens["email"] == "Informe um e-mail válido."
+    assert mensagens["senha"] == "Deve ter pelo menos 8 caractere(s)."
+    assert mensagens["cpf"] == "CPF inválido. Confira os 11 números."
+    assert mensagens["foto"] == "Campo obrigatório."
 
 
 def test_mensagem_de_regra_propria_e_preservada(cliente, categoria, auth_cidadao):
