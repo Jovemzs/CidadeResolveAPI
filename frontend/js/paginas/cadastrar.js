@@ -47,30 +47,33 @@ export async function render(principal, ctx) {
   desenhar(principal, h`
     <section class="estreito largo">
       <h1>Criar conta</h1>
-      <p>Para cada problema contar uma pessoa só, pedimos CPF e celular. Eles nunca aparecem para o público.</p>
+      <p>Leva uns 2 minutos. Depois você confirma o celular por SMS e já pode reportar.</p>
       <form class="formulario caixa" id="form-cadastro" novalidate>
-        <fieldset class="grupo"><legend>Quem é você</legend>
+        <fieldset class="grupo"><legend>Seus dados</legend>
           <label class="campo"><span>Nome completo</span>
             <input type="text" name="nome" autocomplete="name" maxlength="120" required></label>
           <div class="linha-dupla">
             <label class="campo"><span>CPF</span>
-              <input type="text" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" required></label>
-            <label class="campo"><span>Celular <span class="dica">(recebe o código por SMS)</span></span>
-              <input type="tel" name="telefone" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" required></label>
+              <input type="text" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" aria-describedby="ajuda-cpf" required>
+              <span class="dica" id="ajuda-cpf">Garante uma conta por pessoa, para cada morador contar uma vez só. Ninguém vê o seu CPF.</span></label>
+            <label class="campo"><span>Celular</span>
+              <input type="tel" name="telefone" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" aria-describedby="ajuda-telefone" required>
+              <span class="dica" id="ajuda-telefone">Mandamos um código por SMS para confirmar que o número é seu.</span></label>
           </div>
-          <label class="campo"><span>Foto de perfil <span class="dica">(JPEG, PNG ou WebP, até 5 MB; só você e a equipe de gestão veem)</span></span>
-            <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" required></label>
+          <label class="campo"><span>Foto de perfil <span class="dica">(JPEG, PNG ou WebP, até 5 MB)</span></span>
+            <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" aria-describedby="ajuda-foto" required>
+            <span class="dica" id="ajuda-foto">Só você e a equipe de gestão veem esta foto.</span></label>
           <div class="previa previa-perfil" id="previa-foto" aria-live="polite"></div>
         </fieldset>
 
         <fieldset class="grupo"><legend>Onde você mora</legend>
-          <div class="linha-dupla">
-            <label class="campo"><span>CEP <span class="dica">(preenche o endereço)</span></span>
+          <div class="linha-dupla linha-dupla-fixa">
+            <label class="campo"><span>CEP</span>
               <input type="text" name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" required></label>
             <label class="campo"><span>Número</span>
               <input type="text" name="numero" maxlength="20" autocomplete="address-line2" required></label>
           </div>
-          <p class="dica" id="aviso-cep" aria-live="polite"></p>
+          <p class="dica" id="aviso-cep" aria-live="polite">Digite o CEP e preenchemos o endereço para você.</p>
           <label class="campo"><span>Logradouro</span>
             <input type="text" name="logradouro" maxlength="255" autocomplete="address-line1" required></label>
           <label class="campo"><span>Complemento <span class="dica">(opcional)</span></span>
@@ -87,7 +90,7 @@ export async function render(principal, ctx) {
           </div>
         </fieldset>
 
-        <fieldset class="grupo"><legend>Acesso</legend>
+        <fieldset class="grupo"><legend>Entrar na conta</legend>
           <label class="campo"><span>E-mail</span>
             <input type="email" name="email" autocomplete="email" required></label>
           <label class="campo"><span>Senha <span class="dica">(pelo menos 8 caracteres)</span></span>

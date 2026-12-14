@@ -11,6 +11,7 @@ import {
   gradeFotos,
   limparErros,
   marcadorStatus,
+  plural,
 } from "../ui.js";
 
 function reporte(r) {
@@ -35,7 +36,7 @@ function reporte(r) {
           </div>
         </form>`
       : h`<p class="descricao">${r.descricao}</p>
-          <p class="dica">O problema já está em atendimento: o reporte não pode mais ser alterado.</p>`}
+          <p class="dica">${motivoTravado(r.ocorrencia.status)}</p>`}
 
       <h3>Fotos</h3>
       ${gradeFotos(r.fotos, { remover: podeRemover, rotulo: "Sua foto" })}
@@ -57,7 +58,7 @@ export async function render(principal, ctx) {
     <header class="cabecalho-pagina">
       <div>
         <h1>Meus reportes</h1>
-        <p>Os problemas que você reportou, com as suas fotos. Você pode editar enquanto o problema estiver aberto.</p>
+        <p>${reportes.length ? `${plural(reportes.length, "reporte", "reportes")}, com as suas fotos.` : "Os problemas que você reportar aparecem aqui."} Você pode editar enquanto o problema estiver aberto.</p>
       </div>
       <a class="botao" href="#/reportar">Reportar problema</a>
     </header>
@@ -128,4 +129,11 @@ export async function render(principal, ctx) {
       });
     });
   });
+}
+
+/** Por que o reporte não pode mais ser editado, no estado em que o problema está. */
+function motivoTravado(status) {
+  if (status === "RESOLVIDA") return "O problema foi resolvido: o reporte fica guardado como estava.";
+  if (status === "REJEITADA") return "O problema foi encerrado pela equipe: o reporte fica guardado como estava.";
+  return "A equipe já está cuidando deste problema: o reporte não pode mais ser alterado.";
 }

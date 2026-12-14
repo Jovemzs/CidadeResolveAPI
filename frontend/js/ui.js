@@ -72,7 +72,8 @@ export function animarTermometros(raiz) {
   const barras = raiz.querySelectorAll(".termometro-barra[data-largura]");
   requestAnimationFrame(() => {
     barras.forEach((barra) => {
-      barra.style.width = `${barra.dataset.largura}%`;
+      // translateX (GPU) em vez de width: a ponta arredondada não deforma como no scaleX.
+      barra.style.transform = `translateX(${Number(barra.dataset.largura) - 100}%)`;
     });
   });
 }
@@ -89,8 +90,22 @@ export const numero = (valor, casas = 0) =>
   Number(valor).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 export function diasEmAberto(o) {
-  if (FINAIS.includes(o.status)) return `Ficou ${plural(o.dias_em_aberto, "dia", "dias")} em aberto`;
-  return o.dias_em_aberto === 0 ? "Aberto hoje" : `Aberto há ${plural(o.dias_em_aberto, "dia", "dias")}`;
+  const dias = o.dias_em_aberto;
+  if (FINAIS.includes(o.status)) {
+    const verbo = o.status === "RESOLVIDA" ? "Resolvido" : "Rejeitado";
+    return dias === 0 ? `${verbo} no mesmo dia` : `${verbo} em ${plural(dias, "dia", "dias")}`;
+  }
+  return dias === 0 ? "Aberto hoje" : `Aberto há ${plural(dias, "dia", "dias")}`;
+}
+
+/** Tela de erro com saída: o texto do erro em português e um botão para tentar de novo. */
+export function estadoErro(titulo, mensagem, { tentarDeNovo = true } = {}) {
+  return h`<section class="vazio" role="alert"><h1>${titulo}</h1>
+    <p>${mensagem}</p>
+    <div class="acoes">
+      ${tentarDeNovo ? h`<button type="button" class="botao" data-acao="tentar-de-novo">Tentar de novo</button>` : ""}
+      <a class="botao botao-contorno" href="#/">Ver problemas</a>
+    </div></section>`;
 }
 
 /** Mostra os erros devolvidos pela API junto dos campos do formulário. */
@@ -171,7 +186,9 @@ export function gradeFotos(fotos, { remover = false, rotulo = "Foto" } = {}) {
 }
 
 export function carregarFotosPrivadas(raiz) {
-  raiz.querySelectorAll("img[data-foto-privada]").forEach(async (img) => {
+  // Só as que ainda não foram buscadas: dá para chamar de novo depois de acrescentar fotos.
+  raiz.querySelectorAll("img[data-foto-privada]:not([data-carregada])").forEach(async (img) => {
+    img.dataset.carregada = "1";
     try {
       const endereco = await imagemPrivada(img.dataset.fotoPrivada);
       img.addEventListener("load", () => URL.revokeObjectURL(endereco), { once: true });

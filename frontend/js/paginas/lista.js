@@ -7,13 +7,50 @@ const POR_PAGINA = 10;
 
 function cartao(o) {
   return h`
-    <a class="cartao" href="#/ocorrencias/${o.id}">
-      <div class="cartao-topo"><span class="protocolo">${protocolo(o.id)}</span>${marcadorStatus(o.status)}</div>
-      <h2 class="cartao-titulo">${o.titulo}</h2>
-      <p class="cartao-local">${o.endereco} · <strong>${o.bairro}</strong></p>
-      ${termometro(o.termometro, { compacto: true })}
-      <p class="cartao-meta">${o.categoria.nome} · desde ${data(o.criado_em)} · ${diasEmAberto(o)}${o.eu_reportei ? h` · <span class="etiqueta">Você reportou</span>` : ""}</p>
-    </a>`;
+    <li>
+      <a class="cartao" id="cartao-${o.id}" href="#/ocorrencias/${o.id}">
+        <div class="cartao-topo"><span class="protocolo">${protocolo(o.id)}</span>${marcadorStatus(o.status)}</div>
+        <h2 class="cartao-titulo">${o.titulo}</h2>
+        <p class="cartao-local">${o.endereco} · <strong>${o.bairro}</strong></p>
+        ${termometro(o.termometro, { compacto: true })}
+        <p class="cartao-meta">${o.categoria.nome} · desde ${data(o.criado_em)} · ${diasEmAberto(o)}${o.eu_reportei ? h` · <span class="etiqueta">Você reportou</span>` : ""}</p>
+      </a>
+    </li>`;
+}
+
+/** Pino tocado: destaca e leva até o cartão correspondente na lista. */
+function destacarCartao(principal, ocorrencia) {
+  principal.querySelectorAll(".cartao-destaque").forEach((c) => c.classList.remove("cartao-destaque"));
+  const alvo = principal.querySelector(`#cartao-${ocorrencia.id}`);
+  if (!alvo) return;
+  alvo.classList.add("cartao-destaque");
+  const reduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  alvo.scrollIntoView({ block: "center", behavior: reduzido ? "auto" : "smooth" });
+  alvo.focus({ preventScroll: true });
+}
+
+/**
+ * No computador o mapa fica sempre aberto ao lado da lista. No celular ele começa
+ * recolhido (a lista aparece primeiro) e só é montado quando a pessoa pede.
+ */
+function iniciarMapa(principal, ctx, itens) {
+  const bloco = principal.querySelector("#bloco-mapa");
+  if (!bloco) return;
+  let vivo = null;
+  const montar = () => {
+    if (!ctx.ehAtual()) return;
+    if (vivo) return vivo.enquadrar();
+    vivo = marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), itens, { aoClicar: (o) => destacarCartao(principal, o) });
+  };
+  bloco.addEventListener("toggle", () => bloco.open && montar());
+  const larga = window.matchMedia("(min-width: 901px)");
+  const ajustar = () => {
+    if (!ctx.ehAtual()) return larga.removeEventListener("change", ajustar);
+    if (larga.matches && !bloco.open) bloco.open = true;
+  };
+  larga.addEventListener("change", ajustar);
+  ajustar();
+  if (bloco.open) montar();
 }
 
 export async function render(principal, ctx) {
@@ -47,19 +84,19 @@ export async function render(principal, ctx) {
         <p>Seja a primeira pessoa a reportar um problema da cidade.</p><a class="botao" href="#/reportar">Reportar problema</a></div>`;
 
   desenhar(principal, h`
-    ${!sessao.usuario ? h`
-      <section class="chamada">
-        <div><strong>Viu um buraco, um poste apagado ou lixo na calçada?</strong>
-        <p>Reporte com foto e localização. Se outras pessoas já reportaram, seu reporte soma ao delas e o termômetro sobe.</p></div>
-        <a class="botao" href="#/cadastrar">Criar conta grátis</a>
-      </section>` : ""}
-
     <header class="cabecalho-pagina">
       <div>
         <h1>Problemas na cidade</h1>
         <p>${plural(resultado.total, "problema", "problemas")}${temFiltro ? " com os filtros escolhidos" : ""}, ordenados por: ${ORDENS[ordem].toLowerCase()}.</p>
       </div>
     </header>
+
+    ${!sessao.usuario ? h`
+      <section class="chamada">
+        <div><strong>Viu um buraco, um poste apagado ou lixo na calçada?</strong>
+        <p>Reporte com foto e localização. Se outras pessoas já reportaram, seu reporte soma ao delas e o termômetro sobe.</p></div>
+        <a class="botao" href="#/cadastrar">Criar conta grátis</a>
+      </section>` : ""}
 
     <form class="filtros" id="filtros" role="search">
       <label class="campo"><span>Bairro</span>
@@ -85,7 +122,7 @@ export async function render(principal, ctx) {
 
     <div class="lista-com-mapa">
       <div>
-        ${resultado.itens.length ? h`<div class="cartoes">${resultado.itens.map(cartao)}</div>` : vazio}
+        ${resultado.itens.length ? h`<ul class="cartoes" aria-label="Problemas encontrados">${resultado.itens.map(cartao)}</ul>` : vazio}
         ${totalPaginas > 1 ? h`
           <nav class="paginacao" aria-label="Páginas">
             ${pagina > 1 ? h`<a class="botao botao-contorno botao-pequeno" href="${endereco(pagina - 1)}">Anteriores</a>` : h`<span></span>`}
@@ -93,17 +130,20 @@ export async function render(principal, ctx) {
             ${pagina < totalPaginas ? h`<a class="botao botao-contorno botao-pequeno" href="${endereco(pagina + 1)}">Próximas</a>` : h`<span></span>`}
           </nav>` : ""}
       </div>
-      <div>
-        <div class="mapa" id="mapa" aria-label="Mapa dos problemas desta página"></div>
-        <ul class="legenda" aria-label="Legenda do mapa">
-          ${Object.entries(NIVEIS).map(([nivel, rotulo]) => h`<li><span class="pino-legenda pino-${nivel.toLowerCase()}" aria-hidden="true"></span>${rotulo}</li>`)}
-        </ul>
-      </div>
+      ${resultado.itens.length ? h`
+        <details class="bloco-mapa" id="bloco-mapa">
+          <summary>Ver os ${plural(resultado.itens.length, "problema", "problemas")} no mapa</summary>
+          <div class="mapa" id="mapa" role="region" aria-label="Mapa dos problemas desta página"></div>
+          <ul class="legenda" aria-label="Legenda do mapa">
+            ${Object.entries(NIVEIS).map(([nivel, rotulo]) => h`<li><span class="pino-legenda pino-${nivel.toLowerCase()}" aria-hidden="true"></span>${rotulo}</li>`)}
+          </ul>
+          <p class="dica">Toque num pino para ver o problema na lista.</p>
+        </details>` : h`<div></div>`}
     </div>
   `);
 
   animarTermometros(principal);
-  marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), resultado.itens);
+  iniciarMapa(principal, ctx, resultado.itens);
 
   const form = principal.querySelector("#filtros");
   const aplicar = () => {

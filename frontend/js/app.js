@@ -1,5 +1,6 @@
 import { api, limparToken, obterToken, salvarToken } from "./api.js";
 import { desenhar, h } from "./html.js";
+import { estadoErro } from "./ui.js";
 import * as cadastrar from "./paginas/cadastrar.js";
 import * as categorias from "./paginas/categorias.js";
 import * as detalhe from "./paginas/detalhe.js";
@@ -72,19 +73,21 @@ function sair() {
 
 function desenharNav(caminho) {
   const u = sessao.usuario;
-  const link = (destino, texto) =>
-    h`<a href="#${destino}" ${caminho === destino ? h`aria-current="page"` : ""}>${texto}</a>`;
+  const atual = (destino) => (caminho === destino ? h`aria-current="page"` : "");
+  const link = (destino, texto) => h`<a href="#${destino}" ${atual(destino)}>${texto}</a>`;
   const gestor = u?.papel === "GESTOR";
+  const reportando = /^\/(reportar|nova)$/.test(caminho);
   desenhar(
     nav,
     h`
       ${link("/", "Problemas")}
       ${u && !gestor ? link("/meus-reportes", "Meus reportes") : ""}
       ${gestor ? [link("/painel", "Painel"), link("/categorias", "Categorias")] : ""}
-      ${gestor ? "" : h`<a class="botao" href="#/reportar">Reportar problema</a>`}
+      ${gestor ? "" : h`<a class="botao" href="#/reportar" ${reportando ? h`aria-current="page"` : ""}>Reportar problema</a>`}
       ${u
-        ? h`<span class="nav-usuario">${u.nome.split(" ")[0]}${gestor ? h` <span class="etiqueta">Gestor</span>` : ""}
-            ${!gestor && !u.telefone_verificado ? h` <a class="etiqueta etiqueta-alerta" href="#/verificar">Confirmar celular</a>` : ""}</span>
+        ? h`${!gestor && !u.telefone_verificado
+              ? h`<a class="etiqueta etiqueta-alerta selo-celular" href="#/verificar" ${atual("/verificar")}>Confirmar celular</a>` : ""}
+            <span class="nav-usuario">${u.nome.split(" ")[0]}${gestor ? h` <span class="etiqueta">Gestor</span>` : ""}</span>
             <button type="button" class="link" data-acao="sair">Sair</button>`
         : link("/entrar", "Entrar")}
     `,
@@ -136,8 +139,8 @@ async function renderizar() {
     await rota.pagina.render(principal, contexto);
   } catch (erro) {
     if (!contexto.ehAtual()) return;
-    desenhar(principal, h`<section class="vazio"><h1>Não foi possível abrir esta página</h1>
-      <p>${erro.message}</p><a class="botao" href="#/">Voltar aos problemas</a></section>`);
+    desenhar(principal, estadoErro("Não foi possível abrir esta página", erro.message));
+    principal.querySelector('[data-acao="tentar-de-novo"]')?.addEventListener("click", renderizar);
   }
   principal.focus({ preventScroll: true });
 }
@@ -146,7 +149,8 @@ window.addEventListener("hashchange", renderizar);
 window.addEventListener("sessao-expirada", () => {
   sessao.usuario = null;
   avisar("Sua sessão expirou. Entre de novo para continuar.", "erro");
-  navegar("/entrar");
+  const [caminho] = (location.hash.slice(1) || "/").split("?");
+  navegar(caminho === "/" || caminho === "/entrar" ? "/entrar" : `/entrar?volta=${encodeURIComponent(caminho)}`);
 });
 
 await carregarUsuario();

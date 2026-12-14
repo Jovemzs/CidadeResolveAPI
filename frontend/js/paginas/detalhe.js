@@ -54,24 +54,75 @@ function itemHistorico(r) {
     </li>`;
 }
 
+/** Ação principal da página: o que cada tipo de visitante pode fazer neste problema. */
 function participacao(ocorrencia, usuario) {
   if (usuario?.papel === "GESTOR") return "";
-  if (ocorrencia.eu_reportei) {
-    return h`<p class="caixa-aviso"><strong>Você já reportou este problema.</strong> Seus reportes e fotos estão em <a href="#/meus-reportes">Meus reportes</a>.</p>`;
-  }
+  const aqui = `/ocorrencias/${ocorrencia.id}`;
   if (FINAIS.includes(ocorrencia.status)) {
     return h`<p class="dica">Este problema foi encerrado e não recebe novos reportes. Se ele voltou, <a href="#/reportar">reporte de novo</a>.</p>`;
   }
-  return h`<p><a class="botao" href="#/ocorrencias/${ocorrencia.id}/reportar">Também vi este problema</a></p>`;
+  if (!usuario) {
+    return h`
+      <div class="chamada-participar">
+        <p><strong>Você também viu este problema?</strong> Entre para somar o seu reporte e aumentar a pressão.</p>
+        <div class="acoes">
+          <a class="botao" href="#/entrar?volta=${encodeURIComponent(`${aqui}/reportar`)}">Entrar para reportar também</a>
+          <a href="#/cadastrar?volta=${encodeURIComponent(`${aqui}/reportar`)}">Criar conta</a>
+        </div>
+      </div>`;
+  }
+  if (ocorrencia.eu_reportei) {
+    return h`<p class="caixa-aviso"><span class="etiqueta etiqueta-verde">Você já reportou</span> Seus reportes e fotos estão em <a href="#/meus-reportes">Meus reportes</a>.</p>`;
+  }
+  return h`
+    <div class="acoes">
+      <a class="botao" href="#${aqui}/reportar">Também vi este problema</a>
+      <span class="dica">Leva um minuto: descrição e fotos.</span>
+    </div>`;
 }
 
-function reporteGestor(r) {
+const REPORTES_POR_VEZ = 10;
+const FOTOS_POR_REPORTE = 3;
+
+/** Só as primeiras fotos de cada reporte são desenhadas (e baixadas); o resto vem sob demanda. */
+function reporteGestor(r, indice) {
+  const excedente = r.fotos.length - FOTOS_POR_REPORTE;
   return h`
-    <li class="reporte">
+    <li class="reporte" data-indice="${indice}">
       <div class="cartao-topo"><strong>${r.autor}</strong><span class="dica">${r.bairro_morador || "Bairro não informado"} · ${dataHora(r.criado_em)}</span></div>
       <p class="descricao">${r.descricao}</p>
-      ${gradeFotos(r.fotos, { rotulo: `Foto do reporte de ${r.autor}` })}
+      <div data-fotos>${gradeFotos(r.fotos.slice(0, FOTOS_POR_REPORTE), { rotulo: `Foto do reporte de ${r.autor}` })}</div>
+      ${excedente > 0 ? h`<button type="button" class="botao botao-contorno botao-pequeno" data-mais-fotos>+${excedente} ${excedente === 1 ? "foto" : "fotos"}</button>` : ""}
     </li>`;
+}
+
+/** Lista de reportes do gestor: 10 por vez, para a página não ter dezenas de milhares de pixels. */
+function iniciarReportes(raiz, reportes) {
+  const lista = raiz.querySelector("#lista-reportes");
+  const botao = raiz.querySelector("#mais-reportes");
+  if (!lista) return;
+  let mostrados = 0;
+  const mostrarMais = () => {
+    const lote = reportes.slice(mostrados, mostrados + REPORTES_POR_VEZ);
+    lista.insertAdjacentHTML("beforeend", String(h`${lote.map((r, i) => reporteGestor(r, mostrados + i))}`));
+    const novos = Array.from(lista.children).slice(mostrados);
+    mostrados += lote.length;
+    novos.forEach((item) => {
+      carregarFotosPrivadas(item);
+      item.querySelector("[data-mais-fotos]")?.addEventListener("click", (evento) => {
+        const r = reportes[Number(item.dataset.indice)];
+        const extras = item.querySelector("[data-fotos]");
+        extras.insertAdjacentHTML("beforeend", String(gradeFotos(r.fotos.slice(FOTOS_POR_REPORTE), { rotulo: `Mais uma foto do reporte de ${r.autor}` })));
+        carregarFotosPrivadas(extras);
+        evento.currentTarget.remove();
+      });
+    });
+    const restantes = reportes.length - mostrados;
+    botao.hidden = restantes <= 0;
+    botao.textContent = `Mostrar mais ${Math.min(REPORTES_POR_VEZ, restantes)} (faltam ${restantes})`;
+  };
+  botao.addEventListener("click", mostrarMais);
+  mostrarMais();
 }
 
 export async function render(principal, ctx) {
@@ -122,7 +173,7 @@ export async function render(principal, ctx) {
             ${ocorrencia.resolvido_em ? h`<dt>Resolvido em</dt><dd>${dataHora(ocorrencia.resolvido_em)}</dd>` : ""}
           </dl>
           ${ehGestor ? h`
-            <div class="acoes" style="margin-top:20px">
+            <div class="acoes acoes-apos-dados">
               <a class="botao botao-contorno" href="#/ocorrencias/${ocorrencia.id}/editar">Editar problema</a>
               <button type="button" class="botao botao-perigo" id="excluir">Excluir problema</button>
             </div>` : ""}
@@ -132,7 +183,10 @@ export async function render(principal, ctx) {
           <section class="caixa">
             <h2>Reportes (${reportes.length})</h2>
             <p class="dica">Visível só para a equipe de gestão. Nome abreviado e bairro de quem reportou.</p>
-            <ol class="reportes">${reportes.map(reporteGestor)}</ol>
+            ${reportes.length ? h`
+              <ol class="reportes" id="lista-reportes"></ol>
+              <button type="button" class="botao botao-contorno" id="mais-reportes">Mostrar mais</button>`
+            : h`<p class="dica">Nenhum reporte registrado.</p>`}
           </section>` : ""}
       </div>
 
@@ -165,7 +219,7 @@ export async function render(principal, ctx) {
   `);
 
   animarTermometros(principal);
-  carregarFotosPrivadas(principal);
+  if (reportes?.length) iniciarReportes(principal, reportes);
   marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), [ocorrencia]);
 
   const recarregar = () => ctx.navegar(`/ocorrencias/${ocorrencia.id}`);

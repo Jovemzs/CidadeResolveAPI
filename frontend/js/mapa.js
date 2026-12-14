@@ -2,6 +2,11 @@ import { esc } from "./html.js";
 import { NIVEIS, marcadorStatus, plural } from "./ui.js";
 
 const CENTRO_BRASIL = [-14.24, -51.93];
+// Onde o mapa de marcar o local abre quando ainda não há ponto: a cidade do protótipo,
+// num zoom em que já dá para reconhecer bairros. Antes abria no Brasil inteiro (zoom 4)
+// e a pessoa precisava aproximar várias vezes antes de conseguir marcar uma rua.
+const CENTRO_CIDADE = [-23.5505, -46.6333];
+const ZOOM_CIDADE = 12;
 
 function iconePino(nivel) {
   const classe = nivel ? `pino pino-${nivel.toLowerCase()}` : "pino";
@@ -14,7 +19,15 @@ export function criarMapa(elemento, { centro = CENTRO_BRASIL, zoom = 4 } = {}) {
     elemento.textContent = "Mapa indisponível: não foi possível carregar o serviço de mapas.";
     return null;
   }
-  const mapa = window.L.map(elemento, { scrollWheelZoom: false }).setView(centro, zoom);
+  // Com movimento reduzido, o Leaflet não anima zoom, fade nem marcadores (o CSS global
+  // corta as transições; desligar aqui evita o JS esperar uma transição que não acontece).
+  const semMovimento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mapa = window.L.map(elemento, {
+    scrollWheelZoom: false,
+    zoomAnimation: !semMovimento,
+    fadeAnimation: !semMovimento,
+    markerZoomAnimation: !semMovimento,
+  }).setView(centro, zoom);
   window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -24,8 +37,14 @@ export function criarMapa(elemento, { centro = CENTRO_BRASIL, zoom = 4 } = {}) {
   return mapa;
 }
 
-export function marcarOcorrencias(mapa, ocorrencias) {
-  if (!mapa) return;
+/**
+ * Marca as ocorrências e enquadra o mapa nelas (nunca a região inteira). Devolve
+ * { marcadores: Map(id -> marcador), enquadrar() } para quem precisar reenquadrar
+ * (ex.: o mapa estava recolhido e foi aberto). aoClicar(ocorrencia) roda ao tocar num pino.
+ */
+export function marcarOcorrencias(mapa, ocorrencias, { aoClicar } = {}) {
+  const marcadores = new Map();
+  if (!mapa) return { marcadores, enquadrar() {} };
   const pontos = [];
   for (const o of ocorrencias) {
     if (o.latitude === null || o.longitude === null) continue;
@@ -34,20 +53,27 @@ export function marcarOcorrencias(mapa, ocorrencias) {
     const nivel = o.termometro?.nivel;
     const pressao = nivel ? `${NIVEIS[nivel]} · ${plural(o.total_reportes, "reporte", "reportes")}` : "";
     // O título do marcador repete o nível em texto: a cor não é a única informação.
-    window.L.marker(ponto, { icon: iconePino(nivel), title: `${o.titulo} (${pressao})` })
+    const marcador = window.L.marker(ponto, { icon: iconePino(nivel), title: `${o.titulo} (${pressao})` })
       .addTo(mapa)
       .bindPopup(
         `<a href="#/ocorrencias/${o.id}">${esc(o.titulo)}</a><br>${esc(o.bairro)}<br>${esc(pressao)}<br>${marcadorStatus(o.status)}`,
       );
+    if (aoClicar) marcador.on("click", () => aoClicar(o));
+    marcadores.set(o.id, marcador);
   }
-  if (pontos.length === 1) mapa.setView(pontos[0], 15);
-  else if (pontos.length > 1) mapa.fitBounds(pontos, { padding: [30, 30], maxZoom: 15 });
+  const enquadrar = () => {
+    mapa.invalidateSize();
+    if (pontos.length === 1) mapa.setView(pontos[0], 15);
+    else if (pontos.length > 1) mapa.fitBounds(pontos, { padding: [36, 36], maxZoom: 15 });
+  };
+  enquadrar();
+  return { marcadores, enquadrar };
 }
 
 /** Mapa em que um clique escolhe o ponto. Chama aoMudar(lat, lng) ou aoMudar(null, null). */
 export function criarSeletorDePonto(elemento, inicial, aoMudar) {
   const temInicial = inicial.latitude !== null && inicial.latitude !== undefined;
-  const mapa = criarMapa(elemento, temInicial ? { centro: [inicial.latitude, inicial.longitude], zoom: 16 } : {});
+  const mapa = criarMapa(elemento, temInicial ? { centro: [inicial.latitude, inicial.longitude], zoom: 16 } : { centro: CENTRO_CIDADE, zoom: ZOOM_CIDADE });
   if (!mapa) return { definir() {}, limpar() {} };
 
   let marcador = null;

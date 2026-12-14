@@ -9,10 +9,15 @@ export function destinoSeguro(consulta) {
 
 export async function render(principal, ctx) {
   const volta = destinoSeguro(ctx.consulta);
+  // Já logado (ex.: voltou pelo histórico ou abriu um link antigo): segue para o destino.
+  if (ctx.sessao.usuario) {
+    ctx.navegar(volta);
+    return;
+  }
   desenhar(principal, h`
     <section class="estreito">
       <h1>Entrar</h1>
-      <p>Entre para registrar ocorrências e acompanhar as suas.</p>
+      <p>${volta !== "/" ? "Entre para continuar de onde você parou." : "Entre para reportar problemas e acompanhar os seus reportes."}</p>
       <form class="formulario caixa" id="form-entrar" novalidate>
         <label class="campo"><span>E-mail</span>
           <input type="email" name="email" autocomplete="email" required></label>
