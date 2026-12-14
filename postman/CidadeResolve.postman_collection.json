@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CidadeResolve API",
-    "description": "Todos os endpoints da CidadeResolve API e um fluxo de demonstração.\n\n1. Importe também o ambiente `CidadeResolve - Local`.\n2. Rode a pasta **Fluxo de demonstração** em ordem (ou pelo Runner): ela preenche sozinha os tokens e os ids usados nas outras pastas.",
+    "description": "Todos os endpoints da CidadeResolve API v2 e um fluxo de demonstração encadeado.\n\n1. Importe também o ambiente `CidadeResolve - Local`.\n2. Rode a pasta **Fluxo de demonstração** pelo Runner, em ordem. Ela cria duas pessoas com CPF válido gerado na hora, verifica o celular pelo SMS simulado, cria um problema com foto, junta o segundo reporte, mostra o 409 de reporte repetido, a visão do visitante e o trabalho do gestor.\n3. Os campos de arquivo usam `postman/exemplo.png`. No Postman, configure a pasta de trabalho (Settings > General > Working directory) na raiz do repositório, ou reescolha o arquivo.\n\nPela linha de comando: `npx newman run postman/CidadeResolve.postman_collection.json -e postman/CidadeResolve-Local.postman_environment.json --folder \"Fluxo de demonstração\"`.\n\nO `codigo_dev` só vem na resposta com `AMBIENTE=dev` (docker compose). No Render, leia o código no log.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -39,15 +39,10 @@
           ]
         },
         {
-          "name": "02. Registrar cidadão",
+          "name": "02. Cidadã A: registrar (multipart com foto)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/auth/registro",
               "host": [
@@ -60,18 +55,84 @@
                 "registro"
               ]
             },
-            "description": "Gera um e-mail novo a cada execução, para o fluxo poder ser repetido.",
             "auth": {
               "type": "noauth"
             },
+            "description": "Gera CPF válido, celular e e-mail novos a cada execução, para o fluxo poder ser repetido.",
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"nome\": \"Ana Cidadã\",\n  \"email\": \"{{email_cidadao}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome",
+                  "value": "{{nome_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "{{email_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "senha",
+                  "value": "{{senha_cidadao}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cpf",
+                  "value": "{{cpf_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "telefone",
+                  "value": "{{telefone_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cep",
+                  "value": "01310100",
+                  "type": "text"
+                },
+                {
+                  "key": "logradouro",
+                  "value": "Avenida Paulista",
+                  "type": "text"
+                },
+                {
+                  "key": "numero",
+                  "value": "1000",
+                  "type": "text"
+                },
+                {
+                  "key": "complemento",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "{{bairro_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cidade",
+                  "value": "São Paulo",
+                  "type": "text"
+                },
+                {
+                  "key": "uf",
+                  "value": "SP",
+                  "type": "text"
+                },
+                {
+                  "key": "aceite_termos",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "foto",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -80,7 +141,28 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.environment.set(\"email_cidadao\", `cidadao.${Date.now()}@example.com`);"
+                  "// Gera CPF válido (dígitos verificadores) e celular novos a cada execução.",
+                  "function digito(base) {",
+                  "  let soma = 0;",
+                  "  for (let i = 0; i < base.length; i++) soma += base[i] * (base.length + 1 - i);",
+                  "  const resto = (soma * 10) % 11;",
+                  "  return resto === 10 ? 0 : resto;",
+                  "}",
+                  "function gerarCpf() {",
+                  "  const n = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                  "  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;",
+                  "  n.push(digito(n));",
+                  "  n.push(digito(n));",
+                  "  return n.join('');",
+                  "}",
+                  "function gerarCelular() {",
+                  "  return '119' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');",
+                  "}",
+                  "pm.environment.set(\"cpf_a\", gerarCpf());",
+                  "pm.environment.set(\"telefone_a\", gerarCelular());",
+                  "pm.environment.set(\"email_a\", `a.${Date.now()}@example.com`);",
+                  "pm.environment.set(\"nome_a\", \"Ana Cidadã\");",
+                  "pm.environment.set(\"bairro_a\", \"Bela Vista\");"
                 ]
               }
             },
@@ -90,14 +172,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
-                  "pm.test(\"Papel é CIDADAO\", () => pm.expect(pm.response.json().papel).to.eql(\"CIDADAO\"));"
+                  "const u = pm.response.json();",
+                  "pm.test(\"Papel é CIDADAO\", () => pm.expect(u.papel).to.eql(\"CIDADAO\"));",
+                  "pm.test(\"CPF volta mascarado\", () => pm.expect(u.cpf_mascarado).to.match(/^\\*\\*\\*\\.\\d{3}\\.\\d{3}-\\*\\*$/));",
+                  "pm.test(\"Celular ainda não verificado\", () => pm.expect(u.telefone_verificado).to.eql(false));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "03. Login do cidadão",
+          "name": "03. Cidadã A: login",
           "request": {
             "method": "POST",
             "header": [
@@ -123,7 +208,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email_cidadao}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
+              "raw": "{\n  \"email\": \"{{email_a}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -145,7 +230,193 @@
           ]
         },
         {
-          "name": "04. Listar categorias",
+          "name": "04. Cidadã A: não reporta sem celular verificado (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "titulo",
+                  "value": "Teste",
+                  "type": "text"
+                },
+                {
+                  "key": "descricao",
+                  "value": "Descrição com mais de vinte caracteres.",
+                  "type": "text"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "1",
+                  "type": "text"
+                },
+                {
+                  "key": "endereco",
+                  "value": "Rua X, 1",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "Centro",
+                  "type": "text"
+                },
+                {
+                  "key": "latitude",
+                  "value": "-23.5",
+                  "type": "text"
+                },
+                {
+                  "key": "longitude",
+                  "value": "-46.6",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"Código TELEFONE_NAO_VERIFICADO\", () => pm.expect(pm.response.json().erro.codigo).to.eql(\"TELEFONE_NAO_VERIFICADO\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05. Cidadã A: enviar código por SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/enviar-codigo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "enviar-codigo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "SMS simulado. Com AMBIENTE=dev a resposta traz codigo_dev; em produção, não."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Em dev o código vem na resposta\", () => pm.expect(r.codigo_dev).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"codigo_a\", r.codigo_dev);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06. Cidadã A: confirmar código",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/confirmar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigo_a}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Celular verificado\", () => pm.expect(pm.response.json().telefone_verificado).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07. Listar categorias",
           "request": {
             "method": "GET",
             "header": [],
@@ -171,24 +442,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "const categorias = pm.response.json();",
-                  "pm.test(\"Há categorias da carga inicial\", () => pm.expect(categorias.length).to.be.above(0));",
-                  "pm.environment.set(\"categoria_id\", categorias[0].id);"
+                  "pm.environment.set(\"categoria_id\", pm.response.json()[0].id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "05. Criar ocorrência",
+          "name": "08. Cidadã A: criar problema com foto",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/ocorrencias",
               "host": [
@@ -211,50 +475,94 @@
               ]
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"titulo\": \"Buraco grande na rua\",\n  \"descricao\": \"Há um buraco fundo em frente ao número 120, com risco para motos.\",\n  \"categoria_id\": {{categoria_id}},\n  \"endereco\": \"Rua das Flores, 120\",\n  \"bairro\": \"Centro\",\n  \"latitude\": -23.55052,\n  \"longitude\": -46.633308\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "titulo",
+                  "value": "Buraco grande na calçada",
+                  "type": "text"
+                },
+                {
+                  "key": "descricao",
+                  "value": "Buraco de meio metro na calçada, pedestres desviam pela rua.",
+                  "type": "text"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "{{categoria_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "endereco",
+                  "value": "Rua Treze de Maio, 500",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "Bela Vista",
+                  "type": "text"
+                },
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
                 }
-              }
+              ]
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Ponto aleatório em São Paulo, para não cair perto de problemas de execuções anteriores.",
+                  "pm.environment.set(\"latitude\", (-23.70 + Math.random() * 0.25).toFixed(6));",
+                  "pm.environment.set(\"longitude\", (-46.80 + Math.random() * 0.40).toFixed(6));"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
-                  "const ocorrencia = pm.response.json();",
-                  "pm.test(\"Nasce ABERTA\", () => pm.expect(ocorrencia.status).to.eql(\"ABERTA\"));",
-                  "pm.test(\"Não expõe e-mail do autor\", () => pm.expect(ocorrencia.autor).to.not.have.property(\"email\"));",
-                  "pm.environment.set(\"ocorrencia_id\", ocorrencia.id);"
+                  "const o = pm.response.json();",
+                  "pm.test(\"Contador começa em 1\", () => pm.expect(o.total_reportes).to.eql(1));",
+                  "pm.test(\"Termômetro VERDE\", () => pm.expect(o.termometro.nivel).to.eql(\"VERDE\"));",
+                  "pm.environment.set(\"ocorrencia_id\", o.id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "06. Enviar foto",
+          "name": "09. Cidadã A: segundo problema no mesmo ponto (409 anti-trapaça)",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/fotos",
+              "raw": "{{base_url}}/api/v1/ocorrencias",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "ocorrencias",
-                "{{ocorrencia_id}}",
-                "fotos"
+                "ocorrencias"
               ]
             },
-            "description": "No aplicativo Postman, selecione um arquivo JPEG, PNG ou WebP no campo `arquivo` (há um exemplo em `postman/exemplo.png`).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -269,7 +577,454 @@
               "mode": "formdata",
               "formdata": [
                 {
-                  "key": "arquivo",
+                  "key": "titulo",
+                  "value": "Outro buraco aqui",
+                  "type": "text"
+                },
+                {
+                  "key": "descricao",
+                  "value": "Tentando reportar de novo o mesmo lugar como problema novo.",
+                  "type": "text"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "{{categoria_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "endereco",
+                  "value": "Rua Treze de Maio, 502",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "Bela Vista",
+                  "type": "text"
+                },
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "forcar_nova",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código REPORTE_DUPLICADO\", () => pm.expect(pm.response.json().erro.codigo).to.eql(\"REPORTE_DUPLICADO\"));",
+                  "pm.test(\"Aponta o problema existente\", () => pm.expect(pm.response.json().erro.ocorrencia_id).to.eql(pm.environment.get(\"ocorrencia_id\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Cidadão B: registrar",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/registro",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "registro"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome",
+                  "value": "{{nome_b}}",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "{{email_b}}",
+                  "type": "text"
+                },
+                {
+                  "key": "senha",
+                  "value": "{{senha_cidadao}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cpf",
+                  "value": "{{cpf_b}}",
+                  "type": "text"
+                },
+                {
+                  "key": "telefone",
+                  "value": "{{telefone_b}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cep",
+                  "value": "01310100",
+                  "type": "text"
+                },
+                {
+                  "key": "logradouro",
+                  "value": "Avenida Paulista",
+                  "type": "text"
+                },
+                {
+                  "key": "numero",
+                  "value": "1000",
+                  "type": "text"
+                },
+                {
+                  "key": "complemento",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "{{bairro_b}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cidade",
+                  "value": "São Paulo",
+                  "type": "text"
+                },
+                {
+                  "key": "uf",
+                  "value": "SP",
+                  "type": "text"
+                },
+                {
+                  "key": "aceite_termos",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "foto",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Gera CPF válido (dígitos verificadores) e celular novos a cada execução.",
+                  "function digito(base) {",
+                  "  let soma = 0;",
+                  "  for (let i = 0; i < base.length; i++) soma += base[i] * (base.length + 1 - i);",
+                  "  const resto = (soma * 10) % 11;",
+                  "  return resto === 10 ? 0 : resto;",
+                  "}",
+                  "function gerarCpf() {",
+                  "  const n = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                  "  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;",
+                  "  n.push(digito(n));",
+                  "  n.push(digito(n));",
+                  "  return n.join('');",
+                  "}",
+                  "function gerarCelular() {",
+                  "  return '119' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');",
+                  "}",
+                  "pm.environment.set(\"cpf_b\", gerarCpf());",
+                  "pm.environment.set(\"telefone_b\", gerarCelular());",
+                  "pm.environment.set(\"email_b\", `b.${Date.now()}@example.com`);",
+                  "pm.environment.set(\"nome_b\", \"Bruno Morador\");",
+                  "pm.environment.set(\"bairro_b\", \"Liberdade\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const u = pm.response.json();",
+                  "pm.test(\"Papel é CIDADAO\", () => pm.expect(u.papel).to.eql(\"CIDADAO\"));",
+                  "pm.test(\"CPF volta mascarado\", () => pm.expect(u.cpf_mascarado).to.match(/^\\*\\*\\*\\.\\d{3}\\.\\d{3}-\\*\\*$/));",
+                  "pm.test(\"Celular ainda não verificado\", () => pm.expect(u.telefone_verificado).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. Cidadão B: login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email_b}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"token_cidadao_b\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. Cidadão B: enviar código",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/enviar-codigo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "enviar-codigo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "SMS simulado. Com AMBIENTE=dev a resposta traz codigo_dev; em produção, não."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Em dev o código vem na resposta\", () => pm.expect(r.codigo_dev).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"codigo_b\", r.codigo_dev);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Cidadão B: confirmar código",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/confirmar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigo_b}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Celular verificado\", () => pm.expect(pm.response.json().telefone_verificado).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Cidadão B: problemas próximos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/proximas?latitude={{latitude}}&longitude={{longitude}}&categoria_id={{categoria_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "proximas"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "{{categoria_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "const alvo = lista.find((o) => o.id === pm.environment.get(\"ocorrencia_id\"));",
+                  "pm.test(\"O problema da Ana aparece\", () => pm.expect(alvo).to.be.an(\"object\"));",
+                  "pm.test(\"Distância em metros\", () => pm.expect(alvo.distancia_metros).to.be.below(50));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. Cidadão B: reportar também",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "descricao",
+                  "value": "Passo aqui todo dia, o buraco está maior.",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
                   "type": "file",
                   "src": "postman/exemplo.png"
                 }
@@ -283,15 +1038,271 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
-                  "pm.environment.set(\"foto_id\", pm.response.json().id);",
-                  "pm.test(\"Devolve URL completa\", () => pm.expect(pm.response.json().url).to.include(\"/uploads/\"));"
+                  "const r = pm.response.json();",
+                  "pm.environment.set(\"reporte_id\", r.id);",
+                  "pm.environment.set(\"foto_id\", r.fotos[0].id);",
+                  "pm.test(\"Foto é servida por endpoint autenticado\", () => pm.expect(r.fotos[0].url).to.match(/^\\/api\\/v1\\/fotos\\/\\d+\\/arquivo$/));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "07. Login do gestor",
+          "name": "16. Contador subiu para 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"total_reportes = 2\", () => pm.expect(o.total_reportes).to.eql(2));",
+                  "pm.test(\"eu_reportei = true\", () => pm.expect(o.eu_reportei).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17. Cidadão B: reportar de novo (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "descricao",
+                  "value": "Tentando contar duas vezes o mesmo problema.",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Código REPORTE_DUPLICADO\", () => pm.expect(pm.response.json().erro.codigo).to.eql(\"REPORTE_DUPLICADO\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18. Cidadão B: meus reportes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/eu/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "eu",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Um reporte, deste problema\", () => { const l = pm.response.json(); pm.expect(l).to.have.length(1); pm.expect(l[0].ocorrencia.id).to.eql(pm.environment.get(\"ocorrencia_id\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19. Visitante: vê o problema e o contador, sem dados pessoais",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"Contador visível\", () => pm.expect(o.total_reportes).to.eql(2));",
+                  "pm.test(\"Sem fotos, nomes ou reportes\", () => { [\"fotos\", \"reportes\", \"autor\", \"criado_por_id\", \"usuario\"].forEach((k) => pm.expect(o).to.not.have.property(k)); });",
+                  "pm.test(\"Nenhum CPF, e-mail ou celular no corpo\", () => { const t = pm.response.text(); pm.expect(t).to.not.include(pm.environment.get(\"email_a\")); pm.expect(t).to.not.include(pm.environment.get(\"cpf_b\")); pm.expect(t).to.not.include(pm.environment.get(\"telefone_b\").slice(-8)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20. Visitante: não baixa a foto (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/fotos/{{foto_id}}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fotos",
+                "{{foto_id}}",
+                "arquivo"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21. Cidadã A: não baixa foto de outro reporte (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/fotos/{{foto_id}}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fotos",
+                "{{foto_id}}",
+                "arquivo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "22. Gestor: login",
           "request": {
             "method": "POST",
             "header": [
@@ -339,7 +1350,95 @@
           ]
         },
         {
-          "name": "08. Cidadão não muda status (403)",
+          "name": "23. Gestor: reportes do problema, com fotos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const l = pm.response.json();",
+                  "pm.test(\"Dois reportes\", () => pm.expect(l).to.have.length(2));",
+                  "pm.test(\"Nome abreviado\", () => pm.expect(l.map((r) => r.autor)).to.include(\"Ana C.\"));",
+                  "pm.test(\"Cada reporte tem foto\", () => l.forEach((r) => pm.expect(r.fotos.length).to.be.at.least(1)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "24. Gestor: baixa a foto (200, privada)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/fotos/{{foto_id}}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fotos",
+                "{{foto_id}}",
+                "arquivo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Cache-Control private, no-store\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"));",
+                  "pm.test(\"nosniff\", () => pm.expect(pm.response.headers.get(\"X-Content-Type-Options\")).to.eql(\"nosniff\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "25. Cidadão não muda status (403)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -366,7 +1465,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token_cidadao}}",
+                  "value": "{{token_cidadao_b}}",
                   "type": "string"
                 }
               ]
@@ -394,7 +1493,7 @@
           ]
         },
         {
-          "name": "09. Gestor: EM_ANALISE",
+          "name": "26. Gestor: EM_ANALISE",
           "request": {
             "method": "PATCH",
             "header": [
@@ -442,14 +1541,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status agora é EM_ANALISE\", () => pm.expect(pm.response.json().status).to.eql(\"EM_ANALISE\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "10. Gestor: EM_ATENDIMENTO",
+          "name": "27. Gestor: EM_ATENDIMENTO",
           "request": {
             "method": "PATCH",
             "header": [
@@ -483,7 +1583,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"EM_ATENDIMENTO\"\n}",
+              "raw": "{\n  \"status\": \"EM_ATENDIMENTO\",\n  \"comentario\": \"Equipe a caminho.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -497,14 +1597,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status agora é EM_ATENDIMENTO\", () => pm.expect(pm.response.json().status).to.eql(\"EM_ATENDIMENTO\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "11. Gestor: RESOLVIDA",
+          "name": "28. Gestor: RESOLVIDA",
           "request": {
             "method": "PATCH",
             "header": [
@@ -553,14 +1654,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"resolvido_em preenchido\", () => pm.expect(pm.response.json().resolvido_em).to.not.be.null);"
+                  "pm.test(\"Status agora é RESOLVIDA\", () => pm.expect(pm.response.json().status).to.eql(\"RESOLVIDA\"));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "12. Transição inválida (409)",
+          "name": "29. Transição inválida (409)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -616,7 +1717,63 @@
           ]
         },
         {
-          "name": "13. Histórico de status",
+          "name": "30. Problema resolvido não recebe reporte (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "descricao",
+                  "value": "Tentando reportar algo já resolvido.",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "31. Histórico de status",
           "request": {
             "method": "GET",
             "header": [],
@@ -644,14 +1801,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Quatro registros\", () => pm.expect(pm.response.json().length).to.eql(4));"
+                  "pm.test(\"Quatro registros\", () => pm.expect(pm.response.json()).to.have.length(4));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "14. Indicadores",
+          "name": "32. Indicadores",
           "request": {
             "method": "GET",
             "header": [],
@@ -684,7 +1841,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Há ocorrência resolvida\", () => pm.expect(pm.response.json().por_status.RESOLVIDA).to.be.above(0));"
+                  "const i = pm.response.json();",
+                  "[\"total_reportes\", \"media_reportes_por_problema\", \"por_nivel_termometro\", \"top_problemas_abertos\", \"top_bairros_por_reportes\"].forEach((k) => pm.test(`Tem ${k}`, () => pm.expect(i).to.have.property(k)));"
                 ]
               }
             }
@@ -696,15 +1854,10 @@
       "name": "Autenticação",
       "item": [
         {
-          "name": "Registrar",
+          "name": "Registrar (multipart)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/auth/registro",
               "host": [
@@ -717,20 +1870,130 @@
                 "registro"
               ]
             },
-            "description": "Sempre cria usuário com papel CIDADAO. 409 se o e-mail já existir.",
             "auth": {
               "type": "noauth"
             },
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"nome\": \"Ana Cidadã\",\n  \"email\": \"{{email_cidadao}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "nome",
+                  "value": "{{nome_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "email",
+                  "value": "{{email_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "senha",
+                  "value": "{{senha_cidadao}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cpf",
+                  "value": "{{cpf_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "telefone",
+                  "value": "{{telefone_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cep",
+                  "value": "01310100",
+                  "type": "text"
+                },
+                {
+                  "key": "logradouro",
+                  "value": "Avenida Paulista",
+                  "type": "text"
+                },
+                {
+                  "key": "numero",
+                  "value": "1000",
+                  "type": "text"
+                },
+                {
+                  "key": "complemento",
+                  "value": "",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "{{bairro_a}}",
+                  "type": "text"
+                },
+                {
+                  "key": "cidade",
+                  "value": "São Paulo",
+                  "type": "text"
+                },
+                {
+                  "key": "uf",
+                  "value": "SP",
+                  "type": "text"
+                },
+                {
+                  "key": "aceite_termos",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "foto",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
                 }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Gera CPF válido (dígitos verificadores) e celular novos a cada execução.",
+                  "function digito(base) {",
+                  "  let soma = 0;",
+                  "  for (let i = 0; i < base.length; i++) soma += base[i] * (base.length + 1 - i);",
+                  "  const resto = (soma * 10) % 11;",
+                  "  return resto === 10 ? 0 : resto;",
+                  "}",
+                  "function gerarCpf() {",
+                  "  const n = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));",
+                  "  if (n.every((d) => d === n[0])) n[0] = (n[0] + 1) % 10;",
+                  "  n.push(digito(n));",
+                  "  n.push(digito(n));",
+                  "  return n.join('');",
+                  "}",
+                  "function gerarCelular() {",
+                  "  return '119' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');",
+                  "}",
+                  "pm.environment.set(\"cpf_a\", gerarCpf());",
+                  "pm.environment.set(\"telefone_a\", gerarCelular());",
+                  "pm.environment.set(\"email_a\", `a.${Date.now()}@example.com`);",
+                  "pm.environment.set(\"nome_a\", \"Ana Cidadã\");",
+                  "pm.environment.set(\"bairro_a\", \"Bela Vista\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const u = pm.response.json();",
+                  "pm.test(\"Papel é CIDADAO\", () => pm.expect(u.papel).to.eql(\"CIDADAO\"));",
+                  "pm.test(\"CPF volta mascarado\", () => pm.expect(u.cpf_mascarado).to.match(/^\\*\\*\\*\\.\\d{3}\\.\\d{3}-\\*\\*$/));",
+                  "pm.test(\"Celular ainda não verificado\", () => pm.expect(u.telefone_verificado).to.eql(false));"
+                ]
               }
             }
-          }
+          ]
         },
         {
           "name": "Login (cidadão)",
@@ -759,7 +2022,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email_cidadao}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
+              "raw": "{\n  \"email\": \"{{email_a}}\",\n  \"senha\": \"{{senha_cidadao}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -855,7 +2118,201 @@
                 }
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Minha foto de perfil",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/eu/foto",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "eu",
+                "foto"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Meus reportes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/eu/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "eu",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enviar código por SMS",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/enviar-codigo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "enviar-codigo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "SMS simulado. Com AMBIENTE=dev a resposta traz codigo_dev; em produção, não."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Em dev o código vem na resposta\", () => pm.expect(r.codigo_dev).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"codigo_a\", r.codigo_dev);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmar código",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/telefone/confirmar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "telefone",
+                "confirmar"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigo_a}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Celular verificado\", () => pm.expect(pm.response.json().telefone_verificado).to.eql(true));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1042,15 +2499,15 @@
       ]
     },
     {
-      "name": "Ocorrências",
+      "name": "Problemas",
       "item": [
         {
-          "name": "Listar (filtros e paginação)",
+          "name": "Listar (filtros, termômetro e ordem)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/ocorrencias?pagina=1&tamanho=20",
+              "raw": "{{base_url}}/api/v1/ocorrencias?bairro=&categoria_id=&status=&nivel_termometro=&ordem=mais_reportadas&pagina=1&tamanho=10",
               "host": [
                 "{{base_url}}"
               ],
@@ -1061,37 +2518,54 @@
               ],
               "query": [
                 {
+                  "key": "bairro",
+                  "value": ""
+                },
+                {
+                  "key": "categoria_id",
+                  "value": ""
+                },
+                {
+                  "key": "status",
+                  "value": ""
+                },
+                {
+                  "key": "nivel_termometro",
+                  "value": ""
+                },
+                {
+                  "key": "ordem",
+                  "value": "mais_reportadas"
+                },
+                {
                   "key": "pagina",
                   "value": "1"
                 },
                 {
                   "key": "tamanho",
-                  "value": "20"
-                },
-                {
-                  "key": "bairro",
-                  "value": "centro",
-                  "disabled": true
-                },
-                {
-                  "key": "categoria_id",
-                  "value": "{{categoria_id}}",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "ABERTA",
-                  "disabled": true
+                  "value": "10"
                 }
               ]
             },
             "auth": {
               "type": "noauth"
+            },
+            "description": "ordem: recentes | mais_reportadas | mais_antigas_abertas. nivel_termometro: VERDE | AMARELO | LARANJA | VERMELHO."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
             }
-          }
+          ]
         },
         {
-          "name": "Listar as minhas",
+          "name": "Listar os que eu reportei",
           "request": {
             "method": "GET",
             "header": [],
@@ -1122,7 +2596,72 @@
                 }
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Próximos de um ponto",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/proximas?latitude={{latitude}}&longitude={{longitude}}&categoria_id={{categoria_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "proximas"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "{{categoria_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Detalhar",
@@ -1144,18 +2683,24 @@
             "auth": {
               "type": "noauth"
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Criar",
+          "name": "Criar problema (com 1 a 5 fotos)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/api/v1/ocorrencias",
               "host": [
@@ -1177,14 +2722,56 @@
                 }
               ]
             },
+            "description": "Se houver problema da mesma categoria a menos de RAIO_DUPLICIDADE_METROS, volta 409 PROBLEMA_PROXIMO_EXISTENTE com os candidatos; mande forcar_nova=true se for outro problema.",
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"titulo\": \"Buraco grande na rua\",\n  \"descricao\": \"Há um buraco fundo em frente ao número 120, com risco para motos.\",\n  \"categoria_id\": {{categoria_id}},\n  \"endereco\": \"Rua das Flores, 120\",\n  \"bairro\": \"Centro\",\n  \"latitude\": -23.55052,\n  \"longitude\": -46.633308\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "titulo",
+                  "value": "Poste apagado na esquina",
+                  "type": "text"
+                },
+                {
+                  "key": "descricao",
+                  "value": "O poste da esquina está apagado há uma semana, rua fica escura.",
+                  "type": "text"
+                },
+                {
+                  "key": "categoria_id",
+                  "value": "{{categoria_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "endereco",
+                  "value": "Rua Vergueiro, 100",
+                  "type": "text"
+                },
+                {
+                  "key": "bairro",
+                  "value": "Liberdade",
+                  "type": "text"
+                },
+                {
+                  "key": "latitude",
+                  "value": "{{latitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "longitude",
+                  "value": "{{longitude}}",
+                  "type": "text"
+                },
+                {
+                  "key": "forcar_nova",
+                  "value": "false",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
                 }
-              }
+              ]
             }
           },
           "event": [
@@ -1193,14 +2780,111 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.code === 201) pm.environment.set(\"ocorrencia_id\", pm.response.json().id);"
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Alterar (dono ou gestor)",
+          "name": "Reportar também",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "descricao",
+                  "value": "Também vi este problema hoje de manhã.",
+                  "type": "text"
+                },
+                {
+                  "key": "arquivos",
+                  "type": "file",
+                  "src": "postman/exemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reportes do problema (gestor)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/reportes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ocorrencias",
+                "{{ocorrencia_id}}",
+                "reportes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alterar (gestor)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1221,27 +2905,37 @@
                 "{{ocorrencia_id}}"
               ]
             },
-            "description": "O cidadão só altera as próprias ocorrências e só enquanto estiverem ABERTA.",
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token_cidadao}}",
+                  "value": "{{token_gestor}}",
                   "type": "string"
                 }
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"titulo\": \"Buraco grande na rua (atualizado)\",\n  \"descricao\": \"Há um buraco fundo em frente ao número 120, com risco para motos.\",\n  \"categoria_id\": {{categoria_id}},\n  \"endereco\": \"Rua das Flores, 120\",\n  \"bairro\": \"Centro\",\n  \"latitude\": -23.55052,\n  \"longitude\": -46.633308\n}",
+              "raw": "{\n  \"titulo\": \"Buraco grande na calçada (corrigido)\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Mudar status (gestor)",
@@ -1266,7 +2960,6 @@
                 "status"
               ]
             },
-            "description": "Fluxo: ABERTA → EM_ANALISE → EM_ATENDIMENTO → RESOLVIDA; ABERTA ou EM_ANALISE → REJEITADA (comentário obrigatório).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1279,14 +2972,15 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"EM_ANALISE\",\n  \"comentario\": \"Em avaliação.\"\n}",
+              "raw": "{\n  \"status\": \"EM_ANALISE\",\n  \"comentario\": \"Equipe vai vistoriar.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": []
         },
         {
           "name": "Rejeitar (gestor)",
@@ -1323,14 +3017,15 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"REJEITADA\",\n  \"comentario\": \"Fora da área do município.\"\n}",
+              "raw": "{\n  \"status\": \"REJEITADA\",\n  \"comentario\": \"Fora da área atendida.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": []
         },
         {
           "name": "Histórico de status",
@@ -1353,10 +3048,21 @@
             "auth": {
               "type": "noauth"
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Excluir (dono ou gestor)",
+          "name": "Excluir (gestor)",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1382,38 +3088,82 @@
                 }
               ]
             }
-          }
+          },
+          "event": []
         }
       ]
     },
     {
-      "name": "Fotos",
+      "name": "Reportes",
       "item": [
         {
-          "name": "Enviar foto",
+          "name": "Alterar meu reporte",
           "request": {
-            "method": "POST",
-            "header": [],
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{base_url}}/api/v1/ocorrencias/{{ocorrencia_id}}/fotos",
+              "raw": "{{base_url}}/api/v1/reportes/{{reporte_id}}",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "ocorrencias",
-                "{{ocorrencia_id}}",
-                "fotos"
+                "reportes",
+                "{{reporte_id}}"
               ]
             },
-            "description": "JPEG, PNG ou WebP de até 5 MB; no máximo 5 fotos por ocorrência.",
             "auth": {
               "type": "bearer",
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token_cidadao}}",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"descricao\": \"Atualizando: o buraco aumentou depois da chuva.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Adicionar foto ao meu reporte",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reportes/{{reporte_id}}/fotos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reportes",
+                "{{reporte_id}}",
+                "fotos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
                   "type": "string"
                 }
               ]
@@ -1429,20 +3179,77 @@
               ]
             }
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) pm.environment.set(\"foto_id\", pm.response.json().id);"
-                ]
-              }
-            }
-          ]
+          "event": []
         },
         {
-          "name": "Excluir foto",
+          "name": "Excluir meu reporte",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/reportes/{{reporte_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reportes",
+                "{{reporte_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_cidadao_b}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Se for o único reporte do problema, o problema também é excluído."
+          },
+          "event": []
+        }
+      ]
+    },
+    {
+      "name": "Fotos",
+      "item": [
+        {
+          "name": "Baixar arquivo (autor ou gestor)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/fotos/{{foto_id}}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "fotos",
+                "{{foto_id}}",
+                "arquivo"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_gestor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Excluir foto (autor)",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1463,12 +3270,14 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "{{token_gestor}}",
+                  "value": "{{token_cidadao_b}}",
                   "type": "string"
                 }
               ]
-            }
-          }
+            },
+            "description": "A última foto de um reporte não pode ser excluída (409 FOTO_OBRIGATORIA)."
+          },
+          "event": []
         }
       ]
     },
@@ -1481,7 +3290,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/indicadores?",
+              "raw": "{{base_url}}/api/v1/indicadores?data_inicio=&data_fim=",
               "host": [
                 "{{base_url}}"
               ],
@@ -1493,13 +3302,11 @@
               "query": [
                 {
                   "key": "data_inicio",
-                  "value": "2026-01-01",
-                  "disabled": true
+                  "value": ""
                 },
                 {
                   "key": "data_fim",
-                  "value": "2026-12-31",
-                  "disabled": true
+                  "value": ""
                 }
               ]
             },
@@ -1513,7 +3320,18 @@
                 }
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

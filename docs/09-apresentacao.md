@@ -26,7 +26,7 @@ Um slide por tópico, com pouco texto e uma imagem ou captura de tela em cada.
 | 7 | **Modelo de dados** | Cinco tabelas e seus relacionamentos | Diagrama de [03-modelo-de-dados.md](03-modelo-de-dados.md) |
 | 8 | **Fluxo de status** | Cinco situações, transições bloqueadas, histórico | Diagrama de estados |
 | 9 | **Demonstração** | (ao vivo, ver abaixo) | |
-| 10 | **Testes** | 117 testes automatizados, Postman, Swagger, teste de carga com 200 usuários (mediana de 14 ms) | Captura do pytest e do relatório do Locust |
+| 10 | **Testes** | 197 testes automatizados, Postman (fluxo com 72 verificações), Swagger, teste de carga com 200 usuários (mediana de 14 ms) | Captura do pytest e do relatório do Locust |
 | 11 | **Boas práticas** | Camadas, SOLID, segurança, Git | Tabela SOLID |
 | 12 | **Resultados e próximos passos** | Como cada causa foi atacada; melhorias propostas | Tabela de [07-resultados-e-impacto.md](07-resultados-e-impacto.md) |
 | 13 | **Obrigado** | Links do repositório e do site | QR code do site |
@@ -50,11 +50,11 @@ Gravação de tela com narração. No Windows, a Barra de Jogos (`Windows + G`) 
 | Tempo | Cena | Narração |
 |---|---|---|
 | 0:00–0:30 | Foto de rua com buraco; depois, logo do CidadeResolve | "Todo mundo já viu um buraco ou um poste apagado e não soube onde avisar. O CidadeResolve resolve isso." |
-| 0:30–1:00 | Lista de ocorrências com mapa | "Qualquer pessoa vê os problemas registrados na cidade, filtra por bairro e acompanha cada um." |
-| 1:00–2:00 | Cadastro e registro de ocorrência com foto e mapa | "O cidadão cria uma conta e registra o problema em poucos passos, com foto e localização." |
+| 0:30–1:00 | Lista de problemas com mapa e termômetro | "Qualquer pessoa vê os problemas da cidade e quantos moradores reportaram cada um: o termômetro vai do verde ao vermelho." |
+| 1:00–2:00 | Cadastro com CPF e código no celular; novo reporte que encontra o mesmo problema por perto e pergunta "É este?" | "Para cada pessoa contar uma vez só, o cadastro pede CPF e confirma o celular. Se o buraco já foi reportado, o seu reporte soma ao dos vizinhos." |
 | 2:00–2:45 | Gestor mudando o status; linha de andamento | "A equipe atualiza o andamento, sempre seguindo o fluxo, e cada mudança fica no histórico." |
 | 2:45–3:15 | Painel de indicadores | "O gestor acompanha a taxa de resolução, o tempo médio e onde estão os problemas." |
-| 3:15–4:00 | Swagger, Postman e terminal com testes | "Por trás, uma API REST em Python com FastAPI e PostgreSQL, documentada no Swagger, testada com Postman e com 117 testes automatizados." |
+| 3:15–4:00 | Swagger, Postman e terminal com testes | "Por trás, uma API REST em Python com FastAPI e PostgreSQL, documentada no Swagger, testada com Postman e com quase 200 testes automatizados." |
 | 4:00–4:30 | Links do repositório e do site | "O código está no GitHub e o sistema está publicado. Obrigado!" |
 
 ## Perguntas que podem aparecer
@@ -67,3 +67,6 @@ Gravação de tela com narração. No Windows, a Barra de Jogos (`Windows + G`) 
 | E se dois gestores mudarem ao mesmo tempo? | A ocorrência é travada no banco durante a mudança; só o primeiro consegue, o outro recebe 409. Há um teste automatizado para isso. |
 | Aguenta muitos usuários? | No teste de carga com 200 usuários simultâneos, metade das respostas saiu em até 14 ms, sem nenhum erro da API. |
 | A senha fica salva? | Só o hash bcrypt. Nem quem tem acesso ao banco vê a senha. |
+| E o CPF? | Nunca em texto puro: um hash com segredo (para saber se repetiu) e uma versão cifrada (para mostrar mascarado). Detalhes em `docs/10-seguranca.md`. |
+| Dá para inflar o termômetro com contas falsas? | Fica mais caro, não impossível: cada conta precisa de CPF válido e celular confirmado, e cada pessoa reporta um problema uma vez só (garantido no banco). Validar o CPF não prova que ele é da pessoa; isso está documentado como limitação. |
+| Quem vê as fotos? | Só quem reportou e a equipe de gestão. O público vê o problema, o contador e o andamento. |

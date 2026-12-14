@@ -1,7 +1,7 @@
 """Teste de performance (carga) da CidadeResolve API com Locust.
 
-Simula três perfis ao mesmo tempo: visitantes consultando ocorrências, cidadãos
-registrando problemas e gestores atualizando o andamento.
+Simula três perfis ao mesmo tempo: visitantes consultando problemas, cidadãos
+verificados reportando com foto e gestores atualizando o andamento.
 
 Como rodar (com a API ligada em http://localhost:8000):
 
@@ -11,6 +11,7 @@ Como rodar (com a API ligada em http://localhost:8000):
 Sem --headless, abre um painel em http://localhost:8089 para acompanhar ao vivo.
 """
 
+import io
 import os
 import random
 import uuid
@@ -20,6 +21,26 @@ from locust import HttpUser, between, task
 BAIRROS = ["Centro", "Mooca", "Brás", "Belém", "Consolação", "Vila Mariana"]
 GESTOR_EMAIL = os.environ.get("GESTOR_EMAIL", "gestor@cidaderesolve.com")
 GESTOR_SENHA = os.environ.get("GESTOR_SENHA", "gestor12345")
+
+
+def gerar_cpf() -> str:
+    """CPF com dígitos verificadores válidos (só para teste)."""
+    numeros = [random.randint(0, 9) for _ in range(9)]
+    for _ in range(2):
+        soma = sum(d * (len(numeros) + 1 - i) for i, d in enumerate(numeros))
+        numeros.append(soma * 10 % 11 % 10)
+    return "".join(map(str, numeros))
+
+
+def _foto_png() -> bytes:
+    from PIL import Image
+
+    saida = io.BytesIO()
+    Image.new("RGB", (32, 32), (200, 80, 40)).save(saida, format="PNG")
+    return saida.getvalue()
+
+
+FOTO = _foto_png()
 
 
 class Visitante(HttpUser):
@@ -66,24 +87,44 @@ class Visitante(HttpUser):
 
 
 class Cidadao(HttpUser):
-    """Cidadão que cria a conta, entra e registra ocorrências."""
+    """Cidadão que cria a conta, confirma o celular e reporta problemas com foto.
+
+    Depende de AMBIENTE=dev (docker compose), que devolve o código do SMS simulado.
+    """
 
     weight = 3
     wait_time = between(2, 5)
 
     def on_start(self):
         email = f"carga.{uuid.uuid4().hex[:12]}@example.com"
-        self.client.post("/api/v1/auth/registro", json={"nome": "Usuário de carga", "email": email, "senha": "senha12345"})
+        dados = {
+            "nome": "Usuário de Carga",
+            "email": email,
+            "senha": "senha12345",
+            "cpf": gerar_cpf(),
+            "telefone": f"119{random.randint(0, 99_999_999):08d}",
+            "cep": "01310100",
+            "logradouro": "Avenida Paulista",
+            "numero": "1000",
+            "bairro": random.choice(BAIRROS),
+            "cidade": "São Paulo",
+            "uf": "SP",
+            "aceite_termos": "true",
+        }
+        self.client.post("/api/v1/auth/registro", data=dados, files={"foto": ("perfil.png", FOTO, "image/png")})
         token = self.client.post("/api/v1/auth/login", json={"email": email, "senha": "senha12345"}).json()["access_token"]
         self.client.headers["Authorization"] = f"Bearer {token}"
+        codigo = self.client.post("/api/v1/auth/telefone/enviar-codigo").json().get("codigo_dev")
+        self.client.post("/api/v1/auth/telefone/confirmar", json={"codigo": codigo})
         self.categorias = [c["id"] for c in self.client.get("/api/v1/categorias").json()] or [1]
 
     @task(2)
-    def registrar_ocorrencia(self):
-        self.client.post(
+    def registrar_problema(self):
+        # Pontos espalhados: um 409 PROBLEMA_PROXIMO_EXISTENTE também é resposta válida.
+        with self.client.post(
             "/api/v1/ocorrencias",
-            json={
-                "titulo": "Ocorrência do teste de carga",
+            data={
+                "titulo": "Problema do teste de carga",
                 "descricao": "Registro automático criado pelo teste de performance.",
                 "categoria_id": random.choice(self.categorias),
                 "endereco": f"Rua de Teste, {random.randint(1, 999)}",
@@ -91,11 +132,15 @@ class Cidadao(HttpUser):
                 "latitude": -23.55 + random.uniform(-0.05, 0.05),
                 "longitude": -46.63 + random.uniform(-0.05, 0.05),
             },
-        )
+            files={"arquivos": ("foto.png", FOTO, "image/png")},
+            catch_response=True,
+        ) as resposta:
+            if resposta.status_code in (201, 409):
+                resposta.success()
 
     @task(3)
-    def ver_minhas(self):
-        self.client.get("/api/v1/ocorrencias", params={"minhas": True}, name="/api/v1/ocorrencias?minhas")
+    def ver_meus_reportes(self):
+        self.client.get("/api/v1/auth/eu/reportes")
 
     @task(1)
     def ver_perfil(self):

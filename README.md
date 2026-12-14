@@ -6,18 +6,25 @@ Web Service REST, com site próprio, para registrar e acompanhar problemas urban
 
 Protótipo acadêmico do Projeto Integrador Web Services. Não há integração oficial com nenhuma prefeitura.
 
+## Versão 2: problema agregado e pressão popular
+
+Na v1 cada aviso virava uma ocorrência solta. Na v2 cada problema existe **uma vez** e cada cidadão soma **um reporte** a ele, com descrição e fotos próprias. O número de reportes vira um **termômetro** (verde, amarelo, laranja, vermelho) que mostra quanto o problema pesa no bairro. Para que cada pessoa conte uma vez só, o cadastro pede CPF, celular confirmado por código e foto de perfil, que ficam privados. Detalhes em [docs/02-requisitos.md](docs/02-requisitos.md), decisões em [docs/v2/decisoes.md](docs/v2/decisoes.md) e segurança em [docs/10-seguranca.md](docs/10-seguranca.md). A entrega anterior está na tag `v1-entrega-outubro`.
+
 ## O que a API faz
 
-- Cadastro e login com dois papéis: **cidadão** e **gestor**.
-- Categorias e ocorrências com endereço, bairro e localização opcional.
-- Upload de até 5 fotos por ocorrência (JPEG, PNG ou WebP, até 5 MB).
+- Cadastro do cidadão em `multipart/form-data`: nome, e-mail, senha, CPF, celular, endereço, foto de perfil e aceite dos termos. CPF guardado só como hash e cifrado, exibido como `***.456.789-**`.
+- Confirmação do celular por código de 6 dígitos (SMS simulado): 10 minutos de validade, 5 tentativas, uso único, 1 reenvio por minuto.
+- Problemas com categoria, endereço, bairro, ponto no mapa e de 1 a 5 fotos. Antes de criar, a API procura problemas iguais a até 50 m e oferece juntar o reporte.
+- Um reporte por pessoa por problema, garantido no banco (409 `REPORTE_DUPLICADO`).
+- Termômetro por número de reportes, com faixas configuráveis.
+- Fotos privadas: só o autor do reporte e o gestor as baixam, por endpoint autenticado. Não existe pasta pública de uploads.
 - Fluxo de status com histórico: `ABERTA → EM_ANALISE → EM_ATENDIMENTO → RESOLVIDA`, ou `REJEITADA` a partir de `ABERTA` e `EM_ANALISE`.
-- Consulta pública com filtros por bairro, categoria e status.
-- Indicadores para o gestor: totais, taxa de resolução e tempo médio de resolução.
+- Consulta pública sem dados pessoais, com filtros por bairro, categoria, status e nível do termômetro, e ordem por recentes, mais reportadas ou mais antigas abertas.
+- Indicadores para o gestor: totais de problemas e reportes, distribuição por nível, problemas abertos mais reportados, bairros com mais reportes, taxa e tempo médio de resolução.
 
-O site, servido pela própria API, traz lista de ocorrências com mapa e filtros, registro com ponto no mapa e fotos, acompanhamento do andamento e, para o gestor, mudança de status, categorias e painel de indicadores.
+O site, servido pela própria API, traz cadastro com máscaras e preenchimento do endereço pelo CEP (ViaCEP), confirmação do celular, lista e mapa com o termômetro, novo reporte pelo mapa com a pergunta "É este?", página "Meus reportes" e, para o gestor, os reportes com fotos, mudança de status, categorias e painel.
 
-Stack: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic 2, PostgreSQL 16, JWT, pytest, Locust e Docker. Site em HTML, CSS e JavaScript, com mapa Leaflet e OpenStreetMap.
+Stack: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic 2, PostgreSQL 16, JWT, cryptography (Fernet), Pillow, pytest, Locust e Docker. Site em HTML, CSS e JavaScript, com mapa Leaflet e OpenStreetMap.
 
 ## Rodar localmente
 
@@ -27,7 +34,7 @@ Requisito: Docker com Docker Compose.
 docker compose up --build
 ```
 
-O comando sobe o PostgreSQL e a API, aplica as migrações e executa a carga inicial (um gestor e três categorias).
+O comando sobe o PostgreSQL e a API, aplica as migrações (inclusive a `0002`, que cria o modelo da v2) e executa a carga inicial (um gestor e três categorias). O compose roda com `AMBIENTE=dev`, então o código do SMS volta na resposta.
 
 | O quê | Onde |
 |---|---|
@@ -37,15 +44,19 @@ O comando sobe o PostgreSQL e a API, aplica as migrações e executa a carga ini
 | Verificação | http://localhost:8000/saude |
 | PostgreSQL (acesso pelo host) | `localhost:5440`, usuário, senha e banco `cidaderesolve` |
 
-Gestor da carga inicial: `gestor@cidaderesolve.com` / `gestor12345`.
-
-Para ter dados de exemplo (uma cidadã e 7 ocorrências em situações diferentes), com a API ligada:
+Para ter dados de exemplo, com a API ligada:
 
 ```bash
 docker compose exec api python -m app.demo
 ```
 
-Cidadã de exemplo: `maria.demo@cidaderesolve.com` / `demo12345`.
+Cria dois cidadãos verificados (Maria e João), cerca de 240 moradores fictícios e 8 problemas com 3 a 236 reportes, em todos os níveis do termômetro e em situações diferentes. Pode ser rodado de novo sem duplicar nada.
+
+| Conta | E-mail | Senha |
+|---|---|---|
+| Gestor | `gestor@cidaderesolve.com` | `gestor12345` |
+| Cidadã | `maria.demo@cidaderesolve.com` | `demo12345` |
+| Cidadão | `joao.demo@cidaderesolve.com` | `demo12345` |
 
 Para mudar segredo, credenciais do gestor ou portas, copie `.env.example` para `.env` e ajuste. O compose também aceita `API_PORT` e `DB_PORT` se as portas 8000 ou 5440 estiverem ocupadas.
 
@@ -101,8 +112,15 @@ Como usar:
 
 1. No Postman, clique em **Import** e selecione os três arquivos.
 2. Escolha o ambiente **CidadeResolve - Local**.
-3. Rode a pasta **Fluxo de demonstração** em ordem: registro, login, criar ocorrência, enviar foto, gestor muda o status, indicadores. Os tokens e ids são salvos sozinhos nas variáveis do ambiente.
-4. Na requisição **Enviar foto**, selecione um arquivo de imagem no campo `arquivo` (há um exemplo em `postman/exemplo.png`).
+3. Em **Settings > General > Working directory**, aponte para a raiz do repositório: os campos de arquivo usam `postman/exemplo.png`.
+4. Rode a pasta **Fluxo de demonstração** pelo **Runner** (32 requisições, em ordem). Ela:
+   - cadastra a cidadã A com CPF válido gerado na hora (*pre-request script* com dígito verificador), faz login, recebe o código e confirma o celular;
+   - cria um problema com foto e mostra que a mesma pessoa não abre outro no mesmo ponto (409 `REPORTE_DUPLICADO`);
+   - cadastra e verifica o cidadão B, consulta `proximas`, reporta o mesmo problema (contador = 2) e tenta de novo (409 `REPORTE_DUPLICADO`);
+   - mostra que o visitante vê só o problema e o contador, sem fotos nem dados pessoais, e não baixa a foto (401);
+   - entra como gestor, vê os reportes com nome abreviado e fotos, muda o status até `RESOLVIDA` e consulta os indicadores.
+
+   Tokens, ids e códigos são salvos sozinhos nas variáveis do ambiente.
 
 Pela linha de comando, a partir da raiz do projeto:
 
@@ -110,32 +128,48 @@ Pela linha de comando, a partir da raiz do projeto:
 npx newman run postman/CidadeResolve.postman_collection.json -e postman/CidadeResolve-Local.postman_environment.json --folder "Fluxo de demonstração"
 ```
 
+No Render (`AMBIENTE=producao`) o código do SMS não volta na resposta: leia-o no log do serviço e preencha `codigo_a`/`codigo_b` à mão.
+
 ## Endpoints
 
 Prefixo `/api/v1`.
 
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
-| POST | `/auth/registro` | Cria usuário cidadão | público |
+| POST | `/auth/registro` | Cria cidadão (multipart, foto no campo `foto`) | público |
 | POST | `/auth/login` | Devolve token JWT | público |
-| GET | `/auth/eu` | Dados do usuário logado | logado |
+| GET | `/auth/eu` | Dados do usuário logado (CPF mascarado) | logado |
+| GET | `/auth/eu/foto` | Foto de perfil | o próprio |
+| GET | `/auth/eu/reportes` | Meus reportes, com fotos | cidadão |
+| POST | `/auth/telefone/enviar-codigo` | Envia o código por SMS (simulado) | cidadão |
+| POST | `/auth/telefone/confirmar` | Confirma o código (`{"codigo": "123456"}`) | cidadão |
 | GET | `/categorias` | Lista categorias (`incluir_inativas` opcional) | público |
 | GET | `/categorias/{id}` | Detalha categoria | público |
 | POST | `/categorias` | Cria categoria | gestor |
 | PUT | `/categorias/{id}` | Altera categoria | gestor |
-| DELETE | `/categorias/{id}` | Exclui categoria sem ocorrências | gestor |
-| GET | `/ocorrencias` | Lista com filtros e paginação | público |
-| GET | `/ocorrencias/{id}` | Detalha, com fotos | público |
-| POST | `/ocorrencias` | Cria ocorrência | logado |
-| PUT | `/ocorrencias/{id}` | Altera ocorrência | dono ou gestor |
-| DELETE | `/ocorrencias/{id}` | Exclui ocorrência | dono ou gestor |
+| DELETE | `/categorias/{id}` | Exclui categoria sem problemas | gestor |
+| GET | `/ocorrencias` | Lista com filtros, termômetro e paginação | público |
+| GET | `/ocorrencias/proximas` | Problemas da categoria a até `RAIO_DUPLICIDADE_METROS` de um ponto | público |
+| GET | `/ocorrencias/{id}` | Detalha, sem fotos nem dados pessoais | público |
+| POST | `/ocorrencias` | Cria problema com o primeiro reporte (multipart, fotos em `arquivos`) | cidadão verificado |
+| POST | `/ocorrencias/{id}/reportes` | Reporta também (multipart, fotos em `arquivos`) | cidadão verificado |
+| GET | `/ocorrencias/{id}/reportes` | Reportes com nome abreviado, bairro e fotos | gestor |
+| PUT | `/ocorrencias/{id}` | Altera o problema | gestor |
+| DELETE | `/ocorrencias/{id}` | Exclui o problema e todos os reportes | gestor |
 | PATCH | `/ocorrencias/{id}/status` | Muda status | gestor |
 | GET | `/ocorrencias/{id}/historico` | Histórico de status | público |
-| POST | `/ocorrencias/{id}/fotos` | Envia foto (multipart, campo `arquivo`) | dono ou gestor |
-| DELETE | `/fotos/{id}` | Exclui foto | dono ou gestor |
+| PUT | `/reportes/{id}` | Altera a descrição do meu reporte | autor |
+| DELETE | `/reportes/{id}` | Exclui meu reporte (o único reporte leva o problema junto) | autor |
+| POST | `/reportes/{id}/fotos` | Adiciona foto ao meu reporte (campo `arquivo`) | autor |
+| GET | `/fotos/{id}/arquivo` | Baixa a foto (`Cache-Control: private, no-store`) | autor ou gestor |
+| DELETE | `/fotos/{id}` | Exclui foto (não a última do reporte) | autor |
 | GET | `/indicadores` | Indicadores (`data_inicio` e `data_fim` opcionais) | gestor |
 
-Filtros de `GET /ocorrencias`: `bairro`, `categoria_id`, `status`, `minhas` (exige login), `pagina` (padrão 1) e `tamanho` (padrão 20, máximo 100).
+Filtros de `GET /ocorrencias`: `bairro`, `categoria_id`, `status`, `nivel_termometro` (`VERDE`, `AMARELO`, `LARANJA`, `VERMELHO`), `ordem` (`recentes`, `mais_reportadas`, `mais_antigas_abertas`), `minhas` (problemas que eu reportei; exige login), `pagina` (padrão 1) e `tamanho` (padrão 20, máximo 100).
+
+Cada problema traz `total_reportes`, `termometro` (`nivel`, `total`, `proximo_limite`, `percentual_ate_vermelho`), `dias_em_aberto` e, para cidadão logado, `eu_reportei`.
+
+Ao criar um problema perto de outro da mesma categoria, a API responde 409 `PROBLEMA_PROXIMO_EXISTENTE` com `erro.candidatos`; reenvie com `forcar_nova=true` se for outro problema. Se o problema próximo já tem reporte seu, a resposta é 409 `REPORTE_DUPLICADO` com `erro.ocorrencia_id`.
 
 Erros seguem um formato único:
 
@@ -147,10 +181,11 @@ Erros seguem um formato único:
 |---|---|
 | Arquivo inválido (tipo ou tamanho) | 400 |
 | Sem token ou token inválido | 401 |
-| Sem permissão | 403 |
-| Recurso não encontrado | 404 |
-| E-mail já cadastrado, transição inválida, limite de fotos, categoria em uso | 409 |
-| Dados inválidos | 422 |
+| Sem permissão, celular não verificado, gestor tentando reportar | 403 |
+| Recurso não encontrado (inclusive dado de outra pessoa) | 404 |
+| E-mail, CPF ou celular já cadastrado, reporte repetido, problema próximo, transição inválida, limite de fotos, categoria em uso | 409 |
+| Dados inválidos, código errado ou expirado | 422 |
+| Reenvio de código antes de 1 minuto, tentativas do código esgotadas | 429 |
 
 ## Configuração
 
@@ -162,6 +197,13 @@ Erros seguem um formato único:
 | `UPLOAD_DIR` | Pasta das fotos | `uploads` |
 | `GESTOR_EMAIL`, `GESTOR_SENHA` | Credenciais do gestor da carga inicial | sem gestor se ausentes |
 | `CORS_ORIGENS` | Outros endereços autorizados a chamar a API pelo navegador, separados por vírgula. O site da própria API não precisa disso | `http://localhost:5173,http://localhost:3000` |
+| `AMBIENTE` | `dev` devolve o código do SMS na resposta (`codigo_dev`); `producao` não | `producao` |
+| `CPF_PEPPER` | Segredo do hash do CPF (16+ caracteres) | obrigatória |
+| `CPF_CHAVE` | Segredo da cifra do CPF (16+ caracteres) | obrigatória |
+| `RAIO_DUPLICIDADE_METROS` | Raio em que dois problemas da mesma categoria são considerados o mesmo | 50 |
+| `TERMOMETRO_FAIXAS` | Limites de reportes para AMARELO, LARANJA e VERMELHO | `50,100,200` |
+
+> **Atenção com `CPF_PEPPER` e `CPF_CHAVE`.** Gere uma vez, guarde e nunca troque depois que houver usuários. Trocar o pepper faz a checagem de CPF repetido parar de funcionar; trocar a chave torna os CPFs gravados ilegíveis. Eles não têm rotação. No Render, o `render.yaml` gera os dois automaticamente.
 
 ## Estrutura
 
@@ -173,7 +215,7 @@ app/
   models/          entidades ORM
   schemas/         contratos de entrada e saída (Pydantic)
   repositories/    acesso ao banco, sem regra de negócio
-  services/        regras de negócio (permissões, status, fotos, indicadores)
+  services/        regras de negócio (identidade, SMS, permissões, reportes, termômetro, imagens, indicadores)
   routers/         HTTP, sem regra de negócio
   seed.py          carga inicial
   demo.py          dados de demonstração
@@ -192,7 +234,7 @@ O repositório traz um `render.yaml` que descreve o serviço web (Docker) e o Po
 
 1. Envie o repositório para o GitHub.
 2. No Render, escolha **New > Blueprint** e selecione o repositório.
-3. Informe `GESTOR_EMAIL` e `GESTOR_SENHA` quando solicitado. `DATABASE_URL` e `JWT_SECRET` são preenchidos sozinhos.
+3. Informe `GESTOR_EMAIL` e `GESTOR_SENHA` quando solicitado. `DATABASE_URL`, `JWT_SECRET`, `CPF_PEPPER` e `CPF_CHAVE` são preenchidos sozinhos, e `AMBIENTE` fica em `producao`.
 4. Aguarde o deploy. A cada início, o contêiner aplica as migrações e a carga inicial.
 5. Acesse `https://SEU-SERVICO.onrender.com` (site) e `/docs` (Swagger), e atualize `base_url` no ambiente **CidadeResolve - Render** do Postman.
 
@@ -201,7 +243,9 @@ Sem o Blueprint: crie um PostgreSQL e um Web Service com runtime Docker, e confi
 ## Limitações
 
 - **Fotos em produção.** O disco do plano gratuito do Render é apagado a cada deploy ou reinício, então as fotos enviadas no ambiente público se perdem. No Docker local elas persistem em volume. Melhoria futura: outra implementação de `ArmazenamentoFotos` usando armazenamento de objetos (S3, Cloudinary).
-- Sem notificações ao cidadão e sem detecção de ocorrências duplicadas. Lista completa de limitações e melhorias em [docs/07-resultados-e-impacto.md](docs/07-resultados-e-impacto.md).
+- **Validar o CPF não prova que ele pertence a quem se cadastrou.** O celular verificado e a unicidade dificultam contas falsas, mas não as impedem.
+- **SMS simulado**: o código vai para o log (e para a resposta, só em `AMBIENTE=dev`).
+- Sem notificações ao cidadão. Lista completa de limitações e melhorias em [docs/07-resultados-e-impacto.md](docs/07-resultados-e-impacto.md).
 
 ## Documentação do projeto
 
@@ -214,4 +258,6 @@ Sem o Blueprint: crie um PostgreSQL e um Web Service com runtime Docker, e confi
 - [Resultados, impacto e melhorias](docs/07-resultados-e-impacto.md)
 - [Boas práticas (camadas, SOLID, segurança, Git)](docs/08-boas-praticas.md)
 - [Roteiro de apresentação e vídeo](docs/09-apresentacao.md)
+- [Segurança e privacidade](docs/10-seguranca.md)
+- [Decisões da v2](docs/v2/decisoes.md)
 - [Especificação de design](docs/superpowers/specs/2026-10-13-cidaderesolve-api-design.md)

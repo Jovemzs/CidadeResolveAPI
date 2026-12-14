@@ -4,8 +4,8 @@ O projeto passa por quatro tipos de teste: **funcionais automatizados**, **manua
 
 | Tipo | Ferramenta | Onde está | Resultado |
 |---|---|---|---|
-| Funcional automatizado | pytest + TestClient | `tests/` | 117 testes passando |
-| Manual / ponta a ponta | Postman (e newman) | `postman/` | 14 requisições, 23 verificações, nenhuma falha |
+| Funcional automatizado | pytest + TestClient | `tests/` | 197 testes passando (v1: 117) |
+| Manual / ponta a ponta | Postman (e newman) | `postman/` | 32 requisições, 72 verificações, nenhuma falha |
 | Manual exploratório | Swagger | `/docs` | Todos os endpoints testáveis pelo navegador |
 | Performance (carga) | Locust | `tests/performance/` | 200 usuários simultâneos com mediana de 14 ms |
 | Usabilidade | Roteiro de tarefas + questionário SUS | Seção 4 deste documento | Aplicar com usuários antes da apresentação |
@@ -21,12 +21,14 @@ pytest
 
 | Arquivo | O que cobre | Testes |
 |---|---|---|
-| `test_auth.py` | Cadastro, e-mail duplicado, login válido e inválido, token ausente ou inválido, formato único de erro, CORS | 12 |
+| `test_auth.py` | Cadastro multipart, CPF (válido, inválido, repetido, nunca em texto puro, mascarado), celular E.164 e repetido em outro formato, aceite, foto de perfil privada, pasta de uploads fechada, login, código do SMS (hash, expiração, 5 tentativas, uso único, reenvio por minuto, `codigo_dev` só em dev), CORS | 45 |
 | `test_categorias.py` | CRUD, nome duplicado, listar só ativas, bloqueio de exclusão em uso, bloqueio para cidadão e visitante | 10 |
-| `test_ocorrencias.py` | CRUD, 8 validações de entrada, filtros, paginação, regra do dono e do status `ABERTA`, privacidade do e-mail | 29 |
-| `test_status.py` | As 5 transições válidas, as 20 inválidas, comentário obrigatório ao rejeitar, histórico, `resolvido_em`, mudanças simultâneas | 38 |
-| `test_fotos.py` | JPEG, PNG e WebP válidos, tipo falso, limite de 5 MB, limite de 5 fotos, permissões, remoção do arquivo do disco | 14 |
-| `test_indicadores.py` | Valores calculados sobre um conjunto conhecido, filtro por período, acesso só para gestor | 7 |
+| `test_ocorrencias.py` | Criação com primeiro reporte, 1 a 5 fotos, celular verificado, gestor não reporta, busca por proximidade (raio, categoria, finalizados), `PROBLEMA_PROXIMO_EXISTENTE` e `forcar_nova`, anti-trapaça, respostas públicas sem dados pessoais, filtros, ordens, nível do termômetro, paginação | 45 |
+| `test_reportes.py` | Reportar também, reporte repetido, **8 envios simultâneos da mesma pessoa viram 1 reporte**, problema encerrado, meus reportes, edição e exclusão pelo autor, fotos do reporte, visão do gestor com nome abreviado, **IDOR** (cidadão B não acessa nada de A), cabeçalhos dos arquivos privados | 28 |
+| `test_termometro.py` | Faixas nos limites exatos, configuração por variável, percentual e próximo limite | 15 |
+| `test_status.py` | As 5 transições válidas, as 20 inválidas, comentário obrigatório ao rejeitar, histórico sem nomes, `resolvido_em`, mudanças simultâneas | 38 |
+| `test_indicadores.py` | Valores calculados sobre um conjunto conhecido (inclusive reportes e níveis), filtro por período, acesso só para gestor | 8 |
+| `test_demo.py` | Dados de demonstração em todos os níveis do termômetro, idempotente | 1 |
 | `test_seed.py` | Carga inicial idempotente | 1 |
 | `test_site.py` | Site servido na raiz sem encobrir a API, mensagens de erro em português | 6 |
 
@@ -34,7 +36,7 @@ Exemplo de verificação precisa, em `test_indicadores.py`: seis ocorrências co
 
 ## 2. Testes manuais
 
-**Postman.** A pasta *Fluxo de demonstração* percorre o caso de uso completo: registrar cidadão, fazer login, criar ocorrência, enviar foto, tentar mudar o status como cidadão (recusado com 403), gestor avançar até `RESOLVIDA`, tentar uma transição inválida (recusada com 409), consultar o histórico e os indicadores. Cada etapa tem verificações automáticas. Pela linha de comando:
+**Postman.** A pasta *Fluxo de demonstração* percorre o caso de uso da v2 com duas pessoas: a cidadã A se cadastra (CPF válido gerado por *pre-request script*), confirma o celular e cria um problema com foto; o cidadão B faz o mesmo, consulta `proximas`, reporta o mesmo problema (contador = 2) e recebe 409 `REPORTE_DUPLICADO` ao repetir; o visitante vê só o problema e o contador; fotos dão 401 sem token e 404 para outra pessoa; o gestor vê os reportes, avança até `RESOLVIDA`, tenta uma transição inválida e consulta os indicadores. Cada etapa tem verificações automáticas. Pela linha de comando:
 
 ```bash
 npx newman run postman/CidadeResolve.postman_collection.json -e postman/CidadeResolve-Local.postman_environment.json --folder "Fluxo de demonstração"

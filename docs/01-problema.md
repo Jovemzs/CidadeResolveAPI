@@ -53,6 +53,21 @@ Um Web Service REST que oferece:
 
 Por ser uma API, a solução pode ser consumida no futuro por um site, um aplicativo ou outros sistemas, sem alterar as regras de negócio.
 
+## Evolução na v2: do aviso isolado à pressão popular
+
+O uso da v1 mostrou uma segunda dor, que o modelo de "uma ocorrência por aviso" não resolvia:
+
+- **O problema que incomoda cem pessoas parece igual ao que incomoda uma.** Cada morador abria a própria ocorrência; o gestor via dez registros do mesmo buraco e nenhum sinal de quanto ele pesava no bairro.
+- **Nada impedia a mesma pessoa de contar várias vezes**, nem de criar contas descartáveis para inflar um pedido.
+- **Fotos de reclamações ficavam públicas**, junto com o nome de quem reclamou.
+
+A v2 responde com:
+
+- **Problema agregado**: cada problema existe uma vez. Quem encontra o mesmo buraco **reporta também**, e o reporte soma ao dos vizinhos. Antes de criar, o sistema mostra os problemas da mesma categoria a até 50 m.
+- **Termômetro de pressão popular**: verde, amarelo, laranja e vermelho conforme o número de reportes (50, 100 e 200 por padrão), sempre com o número e o nome do nível escritos, não só a cor.
+- **Uma pessoa, um reporte por problema**: cadastro com CPF válido, celular confirmado por código e foto de perfil, e uma restrição única no banco. Isso dificulta contas falsas, mas não as impede: validar o CPF não prova que ele pertence a quem se cadastrou (ver [07-resultados-e-impacto.md](07-resultados-e-impacto.md)).
+- **Privacidade**: o público vê o problema, o contador e o andamento; nomes, fotos dos reportes e dados de cadastro ficam restritos ao autor e à equipe de gestão.
+
 ## Fora do escopo deste protótipo
 
-Aplicativo para celular, integração com sistemas de prefeitura, notificações por e-mail ou push e armazenamento externo de fotos. A interface web e o teste de carga, previstos inicialmente como melhorias futuras, foram incorporados ao projeto (ver [06-testes.md](06-testes.md)). Limitações e melhorias em [07-resultados-e-impacto.md](07-resultados-e-impacto.md).
+Aplicativo instalável (.exe ou loja), integração com sistemas de prefeitura, SMS real, notificações por e-mail ou push, moderação de conteúdo e armazenamento externo de fotos. A interface web e o teste de carga, previstos inicialmente como melhorias futuras, foram incorporados ao projeto (ver [06-testes.md](06-testes.md)). Limitações e melhorias em [07-resultados-e-impacto.md](07-resultados-e-impacto.md).

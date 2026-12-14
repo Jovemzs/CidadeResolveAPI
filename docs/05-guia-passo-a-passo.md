@@ -71,15 +71,15 @@ Com a API ligada, abra **outro** Prompt de Comando, entre na pasta do projeto e 
 docker compose exec api python -m app.demo
 ```
 
-Isso cria a cidadã **Maria Souza** (`maria.demo@cidaderesolve.com` / `demo12345`) e 7 ocorrências em bairros e situações diferentes. Rodar de novo não duplica nada.
+Isso cria a cidadã **Maria** (`maria.demo@cidaderesolve.com` / `demo12345`), o cidadão **João** (`joao.demo@cidaderesolve.com` / `demo12345`), cerca de 240 moradores fictícios e 8 problemas com de 3 a 236 reportes, um em cada nível do termômetro. Rodar de novo não duplica nada.
 
 ## 4.1. Usar o site
 
 Abra http://localhost:8000.
 
-- **Visitante** (sem login): vê a lista e o mapa, filtra por bairro, categoria e situação, e abre cada ocorrência para ver o andamento e o histórico.
-- **Cidadão**: clique em **Registrar ocorrência**, crie a conta ou entre, preencha o formulário, clique no mapa para marcar o local e escolha fotos. Em **Minhas** ficam as suas ocorrências. Enquanto estiver *Aberta*, você pode editar, excluir e trocar as fotos.
-- **Gestor** (`gestor@cidaderesolve.com` / `gestor12345`): na página de uma ocorrência aparece **Atualizar andamento**, com só as etapas permitidas. **Painel** mostra os indicadores e **Categorias** permite criar, editar, desativar e excluir.
+- **Visitante** (sem login): vê a lista e o mapa com o termômetro de cada problema, filtra por bairro, categoria, situação e nível, e abre cada problema para ver o contador, o andamento e o histórico. Fotos e nomes não aparecem.
+- **Cidadão**: clique em **Criar conta**. Preencha CPF e celular (as máscaras ajudam), digite o CEP para o endereço se preencher sozinho, escolha a foto de perfil e aceite os termos. Na tela seguinte, digite o código de 6 dígitos: como o SMS é simulado, no Docker local o código aparece num aviso amarelo na própria tela. Depois, em **Reportar problema**, marque o ponto no mapa e escolha a categoria: se já houver o mesmo problema por perto, o site pergunta "É este?" e oferece **Reportar também**. Em **Meus reportes** ficam os seus, com as fotos.
+- **Gestor** (`gestor@cidaderesolve.com` / `gestor12345`): na página de um problema aparecem **Atualizar andamento** e a lista de reportes com fotos. **Painel** mostra os indicadores, com os problemas mais reportados, e **Categorias** permite criar, editar, desativar e excluir.
 
 ## 5. Testar pelo navegador (Swagger)
 
@@ -94,19 +94,12 @@ Abra http://localhost:8000.
 4. Na resposta, copie o texto longo de `access_token` (sem as aspas).
 5. Clique no botão **Authorize** (cadeado, no topo), cole o token e confirme. A partir daí, os pedidos saem como gestor.
 6. Teste **GET /api/v1/categorias** → **Try it out** → **Execute**: aparecem as três categorias.
-7. Teste **POST /api/v1/ocorrencias** com este corpo:
-   ```json
-   {
-     "titulo": "Buraco grande na rua",
-     "descricao": "Buraco fundo em frente ao número 120.",
-     "categoria_id": 1,
-     "endereco": "Rua das Flores, 120",
-     "bairro": "Centro"
-   }
-   ```
+7. Teste **GET /api/v1/ocorrencias** com `ordem` = `mais_reportadas`: aparecem os problemas com o contador e o termômetro.
 8. Teste **GET /api/v1/indicadores** para ver os números.
 
-Códigos que aparecem na resposta: **200/201/204** deu certo; **401** falta login; **403** sem permissão; **404** não existe; **409** conflito (por exemplo, e-mail já cadastrado); **422** dado preenchido errado. A mensagem de erro sempre explica o motivo.
+O cadastro e a criação de problemas usam formulário com arquivos (`multipart/form-data`). Para esses, prefira o Postman (seção 6), que já vem com os campos e a foto de exemplo.
+
+Códigos que aparecem na resposta: **200/201/204** deu certo; **401** falta login; **403** sem permissão (ou celular ainda não confirmado); **404** não existe; **409** conflito (por exemplo, CPF já cadastrado ou você já reportou este problema); **422** dado preenchido errado; **429** espere um pouco antes de tentar de novo. A mensagem de erro sempre explica o motivo.
 
 ## 6. Testar pelo Postman (exigência do projeto)
 
@@ -116,17 +109,19 @@ Códigos que aparecem na resposta: **200/201/204** deu certo; **401** falta logi
 2. Arraste os três arquivos `.json` da pasta `postman` do projeto.
 3. No canto superior direito, troque **No environment** por **CidadeResolve - Local**.
 
+### Avisar onde está a foto de exemplo (uma vez só)
+
+Os pedidos com foto usam o arquivo `postman/exemplo.png`. No Postman, abra **Settings** (engrenagem) → **General** → **Working directory** e escolha a pasta do projeto.
+
 ### Rodar a demonstração completa
 
 1. Na barra da esquerda, abra a coleção **CidadeResolve API** e a pasta **Fluxo de demonstração**.
 2. Clique nos três pontinhos da pasta → **Run folder** → **Run CidadeResolve API**.
-3. As 14 etapas devem ficar verdes. Elas fazem, em ordem: cria um cidadão, faz login, cria ocorrência, envia foto, o gestor muda o status até "resolvida" e mostra os indicadores.
-
-A etapa **06. Enviar foto** precisa de um arquivo: abra essa requisição, vá em **Body**, e no campo `arquivo` clique em **Select files** e escolha `postman/exemplo.png` (ou qualquer foto JPEG ou PNG).
+3. As 32 etapas devem ficar verdes. Elas fazem, em ordem: a cidadã Ana cria a conta (com um CPF válido inventado na hora), confirma o celular e reporta um problema com foto; o cidadão Bruno faz o mesmo, encontra o problema da Ana por perto e **reporta também** (o contador vai para 2); tentar reportar de novo dá erro 409; um visitante vê o problema sem nenhum dado pessoal; o gestor vê os dois reportes com fotos, muda o status até "resolvida" e mostra os indicadores.
 
 ### Fazer pedidos um por um
 
-As outras pastas (Autenticação, Categorias, Ocorrências, Fotos, Indicadores) têm um pedido para cada função da API. Clique no pedido e em **Send**. Os tokens e números de id são preenchidos sozinhos quando você roda o fluxo de demonstração antes.
+As outras pastas (Autenticação, Categorias, Problemas, Reportes, Fotos, Indicadores) têm um pedido para cada função da API. Clique no pedido e em **Send**. Os tokens e números de id são preenchidos sozinhos quando você roda o fluxo de demonstração antes.
 
 ## 7. Ver o banco de dados (exigência do projeto)
 

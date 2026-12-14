@@ -53,3 +53,17 @@ Quando duas opções eram razoáveis, valeu a mais simples e segura.
 | A19 | `dias_em_aberto` conta da criação até agora; para problema encerrado, até `resolvido_em` (ou a última atualização, na rejeição). | Para um problema encerrado, o número útil é quanto tempo ele ficou aberto. |
 | A20 | O `app/demo.py` cria as cidadãs pelas regras da API e o volume (≈240 moradores fictícios) direto no banco, com o mesmo hash de senha para todos. | bcrypt por morador levaria minutos; o objetivo do volume é mostrar o termômetro nos quatro níveis. |
 | A21 | URLs de foto são relativas (`/api/v1/fotos/{id}/arquivo`). | O arquivo exige token: o cliente sempre monta a chamada com o próprio endereço e o cabeçalho de autorização. |
+| A22 | A migração `0002` apaga e recria `ocorrencia`, `foto` e `historico_status`; as ocorrências da v1 não são convertidas. `usuario` e `categoria` são preservadas. | Pedido no prompt. Converter exigiria inventar coordenadas e fotos para ocorrências da v1 que não tinham. O downgrade recria as tabelas da v1 vazias. |
+| A23 | O total de reportes e o nível do termômetro não são colunas: saem de um `COUNT` agrupado por problema em cada consulta. | Não existe contador que possa divergir dos reportes reais, nem trava extra para mantê-lo. Com índice em `reporte.ocorrencia_id` a consulta segue rápida no volume do protótipo; um contador materializado fica para quando houver volume real. |
+
+## Site e entrega (Fases 3 e 4)
+
+| # | Decisão | Motivo |
+|---|---|---|
+| S1 | O nível do termômetro aparece sempre como texto ("Pressão alta"), número de reportes e barra; a cor é reforço. Os marcadores do mapa têm `title` com nível e contagem, e a legenda do mapa é uma lista em texto. | Cor nunca é a única informação (daltonismo, leitor de tela). |
+| S2 | A barra do termômetro anima a largura de 0 até o valor uma vez, e o botão "respira" durante o envio. Com `prefers-reduced-motion: reduce`, nenhuma animação roda. | Micro-interação discreta, como pedido, sem framework. |
+| S3 | Se o ViaCEP não responder ou o CEP não existir, o site só avisa e deixa os campos editáveis. | O endereço não pode depender de um serviço externo para o cadastro funcionar. |
+| S4 | A tela de verificação mostra o `codigo_dev` num aviso amarelo quando a API o devolve. | Sem SMS real, é a única forma de demonstrar o fluxo pelo site. Em produção o campo não vem e o aviso não aparece. |
+| S5 | Fotos privadas são baixadas com `fetch` + token e exibidas por `URL.createObjectURL`. | Um `<img src>` não manda o cabeçalho `Authorization`, e token em query string vazaria em logs. |
+| S6 | No Postman, o problema do fluxo nasce num ponto aleatório de São Paulo a cada execução. | O fluxo pode ser repetido sem cair no raio de 50 m de problemas de execuções anteriores. |
+| S7 | O Swagger descreve os formulários com arquivo como `application/x-www-form-urlencoded` (comportamento do FastAPI com modelos de formulário). A API aceita `multipart/form-data`, que é o que o site, o Postman e os testes usam. | Limitação de documentação do framework; registrada no README e coberta pela coleção Postman. |
