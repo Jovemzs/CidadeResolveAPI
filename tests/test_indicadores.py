@@ -2,7 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.models import Ocorrencia, StatusOcorrencia
+from app.models import Ocorrencia, Reporte, StatusOcorrencia
+from tests.conftest import criar_usuario
 
 URL = "/api/v1/indicadores"
 
@@ -13,35 +14,45 @@ def utc(dia: int, hora: int = 12) -> datetime:
 
 @pytest.fixture
 def conjunto_conhecido(db, cidadao, categoria, outra_categoria):
-    """Seis ocorrências com datas, status, categorias e bairros definidos.
+    """Seis problemas com datas, status, categorias, bairros e reportes definidos.
 
-    Resolvidas: uma em 10 h e outra em 20 h (média 15 h).
+    Resolvidas: uma em 10 h e outra em 20 h (média 15 h). Reportes: 2, 1, 3, 1, 1, 2 (total 10).
     """
+    pessoas = [cidadao] + [
+        criar_usuario(db, f"morador{i}@example.com", nome=f"Morador{i} Teste") for i in range(2)
+    ]
 
-    def ocorrencia(dia, status, categoria_usada, bairro, horas_para_resolver=None):
+    def ocorrencia(dia, status, categoria_usada, bairro, reportes, horas_para_resolver=None):
         criado_em = utc(dia)
-        return Ocorrencia(
-            titulo="Ocorrência de teste",
-            descricao="Descrição da ocorrência de teste.",
+        registro = Ocorrencia(
+            titulo=f"Problema do dia {dia}",
+            descricao="Descrição do problema de teste.",
             categoria_id=categoria_usada.id,
-            autor_id=cidadao.id,
+            criado_por_id=cidadao.id,
             status=status,
             endereco="Rua A, 1",
             bairro=bairro,
+            latitude=-23.5 - dia * 0.01,
+            longitude=-46.6,
             criado_em=criado_em,
             resolvido_em=(
                 criado_em + timedelta(hours=horas_para_resolver) if horas_para_resolver else None
             ),
         )
+        registro.reportes = [
+            Reporte(usuario_id=pessoa.id, descricao="Reporte de teste com descrição.")
+            for pessoa in pessoas[:reportes]
+        ]
+        return registro
 
     db.add_all(
         [
-            ocorrencia(1, StatusOcorrencia.RESOLVIDA, categoria, "Centro", 10),
-            ocorrencia(2, StatusOcorrencia.RESOLVIDA, categoria, "Centro", 20),
-            ocorrencia(3, StatusOcorrencia.ABERTA, categoria, "Centro"),
-            ocorrencia(10, StatusOcorrencia.EM_ANALISE, outra_categoria, "Vila Nova"),
-            ocorrencia(11, StatusOcorrencia.REJEITADA, outra_categoria, "Vila Nova"),
-            ocorrencia(20, StatusOcorrencia.EM_ATENDIMENTO, categoria, "Jardim América"),
+            ocorrencia(1, StatusOcorrencia.RESOLVIDA, categoria, "Centro", 2, 10),
+            ocorrencia(2, StatusOcorrencia.RESOLVIDA, categoria, "Centro", 1, 20),
+            ocorrencia(3, StatusOcorrencia.ABERTA, categoria, "Centro", 3),
+            ocorrencia(10, StatusOcorrencia.EM_ANALISE, outra_categoria, "Vila Nova", 1),
+            ocorrencia(11, StatusOcorrencia.REJEITADA, outra_categoria, "Vila Nova", 1),
+            ocorrencia(20, StatusOcorrencia.EM_ATENDIMENTO, categoria, "Jardim América", 2),
         ]
     )
     db.commit()
@@ -53,7 +64,14 @@ def test_indicadores_do_conjunto_conhecido(
     resposta = cliente.get(URL, headers=auth_gestor)
 
     assert resposta.status_code == 200
-    assert resposta.json() == {
+    corpo = resposta.json()
+    top = corpo.pop("top_problemas_abertos")
+    assert [(p["titulo"], p["total_reportes"], p["nivel_termometro"]) for p in top] == [
+        ("Problema do dia 3", 3, "VERDE"),
+        ("Problema do dia 20", 2, "VERDE"),
+        ("Problema do dia 10", 1, "VERDE"),
+    ]
+    assert corpo == {
         "total_ocorrencias": 6,
         "por_status": {
             "ABERTA": 1,
@@ -73,7 +91,27 @@ def test_indicadores_do_conjunto_conhecido(
         ],
         "taxa_resolucao": 33.33,
         "tempo_medio_resolucao_horas": 15.0,
+        "total_reportes": 10,
+        "media_reportes_por_problema": 1.67,
+        "por_nivel_termometro": {"VERDE": 6, "AMARELO": 0, "LARANJA": 0, "VERMELHO": 0},
+        "top_bairros_por_reportes": [
+            {"bairro": "Centro", "quantidade": 6},
+            {"bairro": "Jardim América", "quantidade": 2},
+            {"bairro": "Vila Nova", "quantidade": 2},
+        ],
     }
+
+
+def test_distribuicao_por_nivel_do_termometro(cliente, conjunto_conhecido, auth_gestor, monkeypatch):
+    from app.core.config import obter_configuracoes
+
+    # VERDE < 2 ≤ AMARELO < 3 ≤ LARANJA < 4 ≤ VERMELHO. Reportes: 2, 1, 3, 1, 1, 2.
+    monkeypatch.setattr(obter_configuracoes(), "termometro_faixas", "2,3,4")
+
+    corpo = cliente.get(URL, headers=auth_gestor).json()
+
+    assert corpo["por_nivel_termometro"] == {"VERDE": 3, "AMARELO": 2, "LARANJA": 1, "VERMELHO": 0}
+    assert corpo["top_problemas_abertos"][0]["nivel_termometro"] == "LARANJA"
 
 
 def test_filtro_por_periodo(cliente, conjunto_conhecido, auth_gestor):
@@ -114,6 +152,9 @@ def test_sem_ocorrencias(cliente, auth_gestor):
     }
     assert corpo["por_categoria"] == []
     assert corpo["por_bairro"] == []
+    assert corpo["total_reportes"] == 0
+    assert corpo["media_reportes_por_problema"] == 0.0
+    assert corpo["top_problemas_abertos"] == []
     assert corpo["taxa_resolucao"] == 0.0
     assert corpo["tempo_medio_resolucao_horas"] is None
 

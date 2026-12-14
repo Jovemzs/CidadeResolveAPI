@@ -13,9 +13,9 @@ from app.models import Usuario
 from app.services.armazenamento import ArmazenamentoFotos, ArmazenamentoFotosDisco
 from app.services.auth import AuthServico
 from app.services.categoria import CategoriaServico
-from app.services.foto import FotoServico
 from app.services.indicadores import IndicadoresServico
 from app.services.ocorrencia import OcorrenciaServico
+from app.services.reporte import ReporteServico
 from app.services.sms import EnvioSms, SmsSimulado
 
 esquema_bearer = HTTPBearer(auto_error=False, description="Token JWT obtido em /api/v1/auth/login")
@@ -60,8 +60,8 @@ def obter_ocorrencia_servico(db: SessaoDb, armazenamento: Armazenamento) -> Ocor
     return OcorrenciaServico(db, armazenamento)
 
 
-def obter_foto_servico(db: SessaoDb, armazenamento: Armazenamento) -> FotoServico:
-    return FotoServico(db, armazenamento)
+def obter_reporte_servico(db: SessaoDb, armazenamento: Armazenamento) -> ReporteServico:
+    return ReporteServico(db, armazenamento)
 
 
 def obter_indicadores_servico(db: SessaoDb) -> IndicadoresServico:

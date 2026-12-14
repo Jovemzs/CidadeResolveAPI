@@ -136,16 +136,16 @@ def test_historico_registra_criacao_e_mudancas(
 
     assert resposta.status_code == 200
     registros = [
-        (r["status_anterior"], r["status_novo"], r["comentario"], r["alterado_por"])
+        (r["status_anterior"], r["status_novo"], r["comentario"], r["responsavel"])
         for r in resposta.json()
     ]
-    autor = {"id": cidadao.id, "nome": cidadao.nome}
-    responsavel = {"id": gestor.id, "nome": gestor.nome}
     assert registros == [
-        (None, "ABERTA", None, autor),
-        ("ABERTA", "EM_ANALISE", None, responsavel),
-        ("EM_ANALISE", "REJEITADA", "Fora da área do município.", responsavel),
+        (None, "ABERTA", None, "Cidadão"),
+        ("ABERTA", "EM_ANALISE", None, "Equipe de gestão"),
+        ("EM_ANALISE", "REJEITADA", "Fora da área do município.", "Equipe de gestão"),
     ]
+    # Quem alterou não aparece por nome nem e-mail.
+    assert gestor.nome not in resposta.text and cidadao.nome not in resposta.text
 
 
 def test_transicao_invalida_nao_grava_historico(cliente, nova_ocorrencia, auth_gestor):

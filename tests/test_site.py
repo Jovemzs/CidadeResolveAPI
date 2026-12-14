@@ -33,31 +33,21 @@ def test_mensagens_de_validacao_em_portugues(cliente):
 
 
 def test_mensagem_de_regra_propria_e_preservada(cliente, categoria, auth_cidadao):
+    from tests.conftest import arquivos, dados_ocorrencia
+
     resposta = cliente.post(
         "/api/v1/ocorrencias",
-        json={
-            "titulo": "Buraco grande",
-            "descricao": "Buraco fundo em frente ao 120.",
-            "categoria_id": categoria.id,
-            "endereco": "Rua A, 1",
-            "bairro": "Centro",
-            "latitude": -23.5,
-        },
+        data=dados_ocorrencia(categoria.id, descricao="Curta demais aqui"),
+        files=arquivos(),
         headers=auth_cidadao,
     )
 
-    assert resposta.json()["erro"]["detalhes"][0]["mensagem"] == (
-        "Latitude e longitude devem ser informadas juntas."
-    )
+    assert resposta.json()["erro"]["detalhes"][0]["mensagem"] == "Deve ter pelo menos 20 caractere(s)."
 
 
-def test_campo_nulo_vira_campo_obrigatorio(cliente, auth_cidadao):
-    resposta = cliente.post(
-        "/api/v1/ocorrencias",
-        json={"titulo": "", "descricao": "", "categoria_id": None, "endereco": "", "bairro": ""},
-        headers=auth_cidadao,
-    )
+def test_campo_vazio_vira_campo_obrigatorio(cliente, auth_cidadao):
+    resposta = cliente.post("/api/v1/ocorrencias", data={"titulo": "Buraco"}, headers=auth_cidadao)
 
     mensagens = {d["campo"]: d["mensagem"] for d in resposta.json()["erro"]["detalhes"]}
     assert mensagens["categoria_id"] == "Campo obrigatório."
-    assert set(mensagens) == {"titulo", "descricao", "categoria_id", "endereco", "bairro"}
+    assert set(mensagens) == {"descricao", "categoria_id", "endereco", "bairro", "latitude", "longitude", "arquivos"}

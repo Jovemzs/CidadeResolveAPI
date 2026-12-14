@@ -18,7 +18,7 @@ from app.core.excecoes import (
     NaoEncontrado,
     SemPermissao,
 )
-from app.routers import auth, categorias, fotos, indicadores, ocorrencias
+from app.routers import auth, categorias, fotos, indicadores, ocorrencias, reportes
 
 PREFIXO = "/api/v1"
 
@@ -123,7 +123,7 @@ def criar_aplicacao() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for modulo in (auth, categorias, ocorrencias, fotos, indicadores):
+    for modulo in (auth, categorias, ocorrencias, reportes, fotos, indicadores):
         app.include_router(modulo.router, prefix=PREFIXO)
 
     @app.get("/saude", tags=["Infraestrutura"], summary="Verifica se a API está no ar")

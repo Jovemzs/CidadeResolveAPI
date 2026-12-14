@@ -196,33 +196,74 @@ def outra_categoria(db) -> Categoria:
     return registro
 
 
+_coordenada = itertools.count(0)
+
+LATITUDE_BASE, LONGITUDE_BASE = -23.55052, -46.633308
+
+
 def dados_ocorrencia(categoria_id: int, **alteracoes) -> dict:
+    """Campos do formulário. Cada chamada cai num ponto diferente (~110 m de distância),
+    para que problemas criados em sequência não sejam tratados como o mesmo."""
+    deslocamento = next(_coordenada) * 0.001
     dados = {
         "titulo": "Buraco grande na rua",
-        "descricao": "Há um buraco fundo em frente ao número 120.",
+        "descricao": "Há um buraco fundo em frente ao número 120, perigoso para motos.",
         "categoria_id": categoria_id,
         "endereco": "Rua das Flores, 120",
         "bairro": "Centro",
-        "latitude": -23.55052,
-        "longitude": -46.633308,
+        "latitude": LATITUDE_BASE + deslocamento,
+        "longitude": LONGITUDE_BASE,
     }
     dados.update(alteracoes)
-    return dados
+    return {chave: valor for chave, valor in dados.items() if valor is not None}
+
+
+def arquivos(quantidade: int = 1, conteudo: bytes = PNG, tipo: str = "image/png") -> list:
+    return [("arquivos", (f"foto{i}.png", conteudo, tipo)) for i in range(quantidade)]
+
+
+def criar_ocorrencia(cliente, auth, categoria_id: int, fotos: int = 1, **alteracoes):
+    return cliente.post(
+        "/api/v1/ocorrencias",
+        data=dados_ocorrencia(categoria_id, **alteracoes),
+        files=arquivos(fotos) if fotos else None,
+        headers=auth,
+    )
+
+
+def reportar(cliente, auth, ocorrencia_id: int, fotos: int = 1, descricao: str | None = None):
+    return cliente.post(
+        f"/api/v1/ocorrencias/{ocorrencia_id}/reportes",
+        data={"descricao": descricao or "Também vi esse problema, está cada dia pior."},
+        files=arquivos(fotos) if fotos else None,
+        headers=auth,
+    )
 
 
 @pytest.fixture
 def nova_ocorrencia(cliente, categoria, auth_cidadao):
-    """Função que cria uma ocorrência pela API e devolve o JSON da resposta."""
+    """Função que cria um problema (com um reporte e uma foto) pela API e devolve o JSON."""
 
     def criar(auth: dict | None = None, **alteracoes) -> dict:
         alteracoes.setdefault("categoria_id", categoria.id)
-        resposta = cliente.post(
-            "/api/v1/ocorrencias",
-            json=dados_ocorrencia(**alteracoes),
-            headers=auth or auth_cidadao,
-        )
+        resposta = criar_ocorrencia(cliente, auth or auth_cidadao, **alteracoes)
         assert resposta.status_code == 201, resposta.text
         return resposta.json()
+
+    return criar
+
+
+@pytest.fixture
+def cidadaos(db):
+    """Fábrica de cidadãos verificados: devolve (usuario, cabecalho)."""
+    contador = itertools.count(1)
+
+    def criar(bairro: str = "Centro", verificado: bool = True):
+        n = next(contador)
+        usuario = criar_usuario(
+            db, f"vizinho{n}@example.com", nome=f"Vizinho{n} Sobrenome", bairro=bairro, verificado=verificado
+        )
+        return usuario, cabecalho(usuario)
 
     return criar
 

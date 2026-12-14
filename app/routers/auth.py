@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Form, UploadFile, status
 from pydantic import Field
 
 from app.core.config import obter_configuracoes
-from app.core.dependencias import UsuarioAtual, obter_auth_servico
+from app.core.dependencias import UsuarioAtual, obter_auth_servico, obter_reporte_servico
 from app.routers.arquivos import ler_upload, resposta_arquivo_privado
 from app.schemas.usuario import (
     CodigoEntrada,
@@ -14,7 +14,9 @@ from app.schemas.usuario import (
     UsuarioRegistro,
     UsuarioSaida,
 )
+from app.schemas.ocorrencia import MeuReporteSaida
 from app.services.auth import VALIDADE_CODIGO, AuthServico
+from app.services.reporte import ReporteServico
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -50,6 +52,15 @@ def eu(usuario: UsuarioAtual):
 @router.get("/eu/foto", summary="Foto de perfil do usuário logado (privada)")
 def minha_foto(usuario: UsuarioAtual, servico: Servico):
     return resposta_arquivo_privado(*servico.foto_perfil(usuario))
+
+
+@router.get(
+    "/eu/reportes", response_model=list[MeuReporteSaida], summary="Meus reportes, com fotos"
+)
+def meus_reportes(
+    usuario: UsuarioAtual, servico: Annotated[ReporteServico, Depends(obter_reporte_servico)]
+):
+    return [MeuReporteSaida.de(reporte) for reporte in servico.meus(usuario)]
 
 
 @router.post(

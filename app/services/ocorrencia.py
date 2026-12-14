@@ -1,14 +1,31 @@
+import uuid
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import obter_configuracoes
 from app.core.excecoes import Conflito, DadosInvalidos, NaoAutenticado, NaoEncontrado
 from app.db.base import agora
-from app.models import Categoria, HistoricoStatus, Ocorrencia, StatusOcorrencia, Usuario
+from app.models import Categoria, Foto, HistoricoStatus, Ocorrencia, Reporte, StatusOcorrencia, Usuario
 from app.repositories.categoria import CategoriaRepositorio
 from app.repositories.historico_status import HistoricoStatusRepositorio
 from app.repositories.ocorrencia import OcorrenciaRepositorio
-from app.schemas.ocorrencia import OcorrenciaEntrada, StatusEntrada
+from app.repositories.reporte import FotoRepositorio, ReporteRepositorio
+from app.repositories.usuario import UsuarioRepositorio
+from app.schemas.ocorrencia import (
+    OcorrenciaAlteracao,
+    OcorrenciaCriacao,
+    OcorrenciaSaida,
+    ProximaSaida,
+    StatusEntrada,
+)
 from app.services.armazenamento import ArmazenamentoFotos
-from app.services.permissoes import exigir_gestor, exigir_pode_modificar
+from app.services.imagem import ImagemValidada, validar_imagem
+from app.services.permissoes import exigir_cidadao_verificado, exigir_gestor
+from app.services.termometro import NivelTermometro, intervalo
+
+MINIMO_FOTOS_POR_REPORTE = 1
+MAXIMO_FOTOS_POR_REPORTE = 5
 
 TRANSICOES: dict[StatusOcorrencia, set[StatusOcorrencia]] = {
     StatusOcorrencia.ABERTA: {StatusOcorrencia.EM_ANALISE, StatusOcorrencia.REJEITADA},
@@ -19,13 +36,57 @@ TRANSICOES: dict[StatusOcorrencia, set[StatusOcorrencia]] = {
 }
 
 
+def validar_fotos(arquivos: list[bytes]) -> list[ImagemValidada]:
+    """Todas as fotos são conferidas antes de qualquer gravação: ou entram todas, ou nenhuma."""
+    if len(arquivos) < MINIMO_FOTOS_POR_REPORTE:
+        raise DadosInvalidos("Envie pelo menos uma foto do problema.", "FOTO_OBRIGATORIA")
+    if len(arquivos) > MAXIMO_FOTOS_POR_REPORTE:
+        raise DadosInvalidos(
+            f"Envie no máximo {MAXIMO_FOTOS_POR_REPORTE} fotos por reporte.", "LIMITE_DE_FOTOS"
+        )
+    return [validar_imagem(conteudo) for conteudo in arquivos]
+
+
+class GravadorDeFotos:
+    """Salva os arquivos e lembra o que salvou, para desfazer se a transação falhar."""
+
+    def __init__(self, armazenamento: ArmazenamentoFotos):
+        self.armazenamento = armazenamento
+        self.salvos: list[str] = []
+
+    def gravar(self, reporte_id: int, imagens: list[ImagemValidada]) -> list[Foto]:
+        fotos = []
+        for imagem in imagens:
+            nome = f"{uuid.uuid4().hex}{imagem.extensao}"
+            self.armazenamento.salvar(nome, imagem.conteudo)
+            self.salvos.append(nome)
+            fotos.append(
+                Foto(
+                    reporte_id=reporte_id,
+                    nome_arquivo=nome,
+                    tipo_conteudo=imagem.tipo_conteudo,
+                    tamanho_bytes=len(imagem.conteudo),
+                )
+            )
+        return fotos
+
+    def desfazer(self) -> None:
+        for nome in self.salvos:
+            self.armazenamento.excluir(nome)
+
+
 class OcorrenciaServico:
     def __init__(self, db: Session, armazenamento: ArmazenamentoFotos):
         self.db = db
         self.armazenamento = armazenamento
         self.ocorrencias = OcorrenciaRepositorio(db)
+        self.reportes = ReporteRepositorio(db)
+        self.fotos = FotoRepositorio(db)
         self.categorias = CategoriaRepositorio(db)
         self.historicos = HistoricoStatusRepositorio(db)
+        self.usuarios = UsuarioRepositorio(db)
+
+    # ---------- Consultas públicas ----------
 
     def listar(
         self,
@@ -33,59 +94,167 @@ class OcorrenciaServico:
         bairro: str | None,
         categoria_id: int | None,
         status: StatusOcorrencia | None,
+        nivel_termometro: NivelTermometro | None,
+        ordem: str,
         minhas: bool,
         usuario: Usuario | None,
         pagina: int,
         tamanho: int,
-    ) -> tuple[list[Ocorrencia], int]:
-        autor_id = None
+    ) -> tuple[list[tuple[Ocorrencia, int]], int]:
+        reportadas_por = None
         if minhas:
             if usuario is None:
                 raise NaoAutenticado("O filtro 'minhas' exige login.")
-            autor_id = usuario.id
+            reportadas_por = usuario.id
+        minimo, maximo = intervalo(nivel_termometro) if nivel_termometro else (None, None)
         return self.ocorrencias.listar(
             bairro=bairro,
             categoria_id=categoria_id,
             status=status,
-            autor_id=autor_id,
+            reportadas_por=reportadas_por,
+            total_minimo=minimo,
+            total_maximo=maximo,
+            ordem=ordem,
             pagina=pagina,
             tamanho=tamanho,
         )
 
+    def reportadas_por(self, usuario: Usuario | None, ocorrencia_ids: list[int]) -> set[int] | None:
+        """Quais destas o cidadão já reportou. None quando não se aplica (visitante ou gestor)."""
+        if usuario is None or usuario.eh_gestor:
+            return None
+        return self.reportes.ocorrencias_reportadas(usuario.id, ocorrencia_ids)
+
     def obter(self, ocorrencia_id: int) -> Ocorrencia:
         ocorrencia = self.ocorrencias.obter(ocorrencia_id)
         if ocorrencia is None:
-            raise NaoEncontrado("Ocorrência não encontrada.", "OCORRENCIA_NAO_ENCONTRADA")
+            raise NaoEncontrado("Problema não encontrado.", "OCORRENCIA_NAO_ENCONTRADA")
         return ocorrencia
 
-    def criar(self, dados: OcorrenciaEntrada, usuario: Usuario) -> Ocorrencia:
+    def obter_com_total(self, ocorrencia_id: int) -> tuple[Ocorrencia, int]:
+        ocorrencia = self.obter(ocorrencia_id)
+        return ocorrencia, self.ocorrencias.total_reportes(ocorrencia.id)
+
+    def proximas(
+        self, latitude: float, longitude: float, categoria_id: int
+    ) -> list[tuple[Ocorrencia, float, int]]:
+        raio = obter_configuracoes().raio_duplicidade_metros
+        return self.ocorrencias.proximas(latitude, longitude, categoria_id, raio)
+
+    def historico(self, ocorrencia_id: int) -> list[HistoricoStatus]:
+        self.obter(ocorrencia_id)
+        return self.historicos.listar_por_ocorrencia(ocorrencia_id)
+
+    # ---------- Reportar ----------
+
+    def criar(self, dados: OcorrenciaCriacao, arquivos: list[bytes], usuario: Usuario) -> Ocorrencia:
+        """Cria o problema e o primeiro reporte, com as fotos, numa única transação."""
+        exigir_cidadao_verificado(usuario)
         categoria = self._obter_categoria_ativa(dados.categoria_id)
-        ocorrencia = Ocorrencia(
-            titulo=dados.titulo,
-            descricao=dados.descricao,
-            categoria=categoria,
-            autor=usuario,
-            status=StatusOcorrencia.ABERTA,
-            endereco=dados.endereco,
-            bairro=dados.bairro,
-            latitude=dados.latitude,
-            longitude=dados.longitude,
-        )
-        self.ocorrencias.adicionar(ocorrencia)
-        self.historicos.adicionar(
-            HistoricoStatus(
-                ocorrencia_id=ocorrencia.id,
-                status_anterior=None,
-                status_novo=StatusOcorrencia.ABERTA,
-                alterado_por_id=usuario.id,
+        imagens = validar_fotos(arquivos)
+
+        # Serializa as criações do mesmo cidadão: dois envios simultâneos não driblam a checagem.
+        self.usuarios.travar(usuario.id)
+        candidatos = self.proximas(dados.latitude, dados.longitude, categoria.id)
+        ja_reportadas = self.reportes.ocorrencias_reportadas(usuario.id, [o.id for o, _, _ in candidatos])
+        if ja_reportadas:
+            self.db.rollback()
+            # Anti-trapaça: não dá para abrir "outro" problema colado ao que você já reportou.
+            raise Conflito(
+                "Você já reportou este problema. Cada pessoa pode reportar um problema uma única vez.",
+                "REPORTE_DUPLICADO",
+                ocorrencia_id=min(ja_reportadas),
             )
-        )
-        self.db.commit()
+        if candidatos and not dados.forcar_nova:
+            self.db.rollback()
+            raise Conflito(
+                "Já existe um problema parecido aqui perto. Confira se é o mesmo antes de criar outro.",
+                "PROBLEMA_PROXIMO_EXISTENTE",
+                candidatos=[
+                    ProximaSaida(
+                        **OcorrenciaSaida.de(o, total, eu_reportei=False).model_dump(),
+                        distancia_metros=round(distancia, 1),
+                    ).model_dump(mode="json")
+                    for o, distancia, total in candidatos
+                ],
+            )
+
+        gravador = GravadorDeFotos(self.armazenamento)
+        try:
+            ocorrencia = self.ocorrencias.adicionar(
+                Ocorrencia(
+                    titulo=dados.titulo,
+                    descricao=dados.descricao,
+                    categoria=categoria,
+                    criado_por_id=usuario.id,
+                    status=StatusOcorrencia.ABERTA,
+                    endereco=dados.endereco,
+                    bairro=dados.bairro,
+                    latitude=dados.latitude,
+                    longitude=dados.longitude,
+                )
+            )
+            reporte = self.reportes.adicionar(
+                Reporte(ocorrencia_id=ocorrencia.id, usuario_id=usuario.id, descricao=dados.descricao)
+            )
+            self.db.add_all(gravador.gravar(reporte.id, imagens))
+            self.historicos.adicionar(
+                HistoricoStatus(
+                    ocorrencia_id=ocorrencia.id,
+                    status_anterior=None,
+                    status_novo=StatusOcorrencia.ABERTA,
+                    alterado_por_id=usuario.id,
+                )
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            gravador.desfazer()
+            raise
         return self.obter(ocorrencia.id)
 
-    def alterar(self, ocorrencia_id: int, dados: OcorrenciaEntrada, usuario: Usuario) -> Ocorrencia:
+    def reportar(
+        self, ocorrencia_id: int, descricao: str, arquivos: list[bytes], usuario: Usuario
+    ) -> Reporte:
+        """Junta o reporte do cidadão a um problema que já existe."""
+        exigir_cidadao_verificado(usuario)
+        imagens = validar_fotos(arquivos)
+        self.ocorrencias.travar(ocorrencia_id, compartilhado=True)
         ocorrencia = self.obter(ocorrencia_id)
-        exigir_pode_modificar(usuario, ocorrencia)
+        if ocorrencia.finalizada:
+            self.db.rollback()
+            raise Conflito(
+                "Este problema já foi encerrado e não recebe novos reportes. "
+                "Se ele voltou, registre um problema novo.",
+                "PROBLEMA_ENCERRADO",
+            )
+        if self.reportes.existe(ocorrencia.id, usuario.id):
+            self.db.rollback()
+            raise Conflito("Você já reportou este problema.", "REPORTE_DUPLICADO")
+
+        gravador = GravadorDeFotos(self.armazenamento)
+        try:
+            reporte = self.reportes.adicionar(
+                Reporte(ocorrencia_id=ocorrencia.id, usuario_id=usuario.id, descricao=descricao)
+            )
+            self.db.add_all(gravador.gravar(reporte.id, imagens))
+            self.db.commit()
+        except IntegrityError:
+            # Dois envios simultâneos da mesma pessoa: o UNIQUE do banco barra o segundo.
+            self.db.rollback()
+            gravador.desfazer()
+            raise Conflito("Você já reportou este problema.", "REPORTE_DUPLICADO")
+        except Exception:
+            self.db.rollback()
+            gravador.desfazer()
+            raise
+        return reporte
+
+    # ---------- Gestor ----------
+
+    def alterar(self, ocorrencia_id: int, dados: OcorrenciaAlteracao, usuario: Usuario) -> Ocorrencia:
+        exigir_gestor(usuario)
+        ocorrencia = self.obter(ocorrencia_id)
         if dados.categoria_id != ocorrencia.categoria_id:
             ocorrencia.categoria = self._obter_categoria_ativa(dados.categoria_id)
         ocorrencia.titulo = dados.titulo
@@ -98,13 +267,18 @@ class OcorrenciaServico:
         return self.obter(ocorrencia.id)
 
     def excluir(self, ocorrencia_id: int, usuario: Usuario) -> None:
+        exigir_gestor(usuario)
         ocorrencia = self.obter(ocorrencia_id)
-        exigir_pode_modificar(usuario, ocorrencia)
-        arquivos = [foto.nome_arquivo for foto in ocorrencia.fotos]
+        arquivos = self.fotos.arquivos_da_ocorrencia(ocorrencia.id)
         self.ocorrencias.excluir(ocorrencia)
         self.db.commit()
         for nome_arquivo in arquivos:
             self.armazenamento.excluir(nome_arquivo)
+
+    def reportes_para_gestor(self, ocorrencia_id: int, usuario: Usuario) -> list[Reporte]:
+        exigir_gestor(usuario)
+        self.obter(ocorrencia_id)
+        return self.reportes.listar_da_ocorrencia(ocorrencia_id)
 
     def mudar_status(self, ocorrencia_id: int, dados: StatusEntrada, usuario: Usuario) -> Ocorrencia:
         exigir_gestor(usuario)
@@ -113,10 +287,12 @@ class OcorrenciaServico:
         self.db.refresh(ocorrencia)
         atual, novo = ocorrencia.status, dados.status
         if novo not in TRANSICOES[atual]:
+            self.db.rollback()
             raise Conflito(
                 f"Não é possível ir de {atual.value} para {novo.value}.", "TRANSICAO_INVALIDA"
             )
         if novo == StatusOcorrencia.REJEITADA and not dados.comentario:
+            self.db.rollback()
             raise DadosInvalidos(
                 "É obrigatório informar um comentário ao rejeitar.", "COMENTARIO_OBRIGATORIO"
             )
@@ -135,14 +311,8 @@ class OcorrenciaServico:
         self.db.commit()
         return self.obter(ocorrencia.id)
 
-    def historico(self, ocorrencia_id: int) -> list[HistoricoStatus]:
-        self.obter(ocorrencia_id)
-        return self.historicos.listar_por_ocorrencia(ocorrencia_id)
-
     def _obter_categoria_ativa(self, categoria_id: int) -> Categoria:
         categoria = self.categorias.obter(categoria_id)
         if categoria is None or not categoria.ativa:
-            raise DadosInvalidos(
-                "Categoria inexistente ou inativa.", "CATEGORIA_INVALIDA"
-            )
+            raise DadosInvalidos("Categoria inexistente ou inativa.", "CATEGORIA_INVALIDA")
         return categoria

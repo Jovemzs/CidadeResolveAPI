@@ -7,12 +7,12 @@ from app.db.base import Base, agora
 
 
 class Foto(Base):
+    """Foto de um reporte. Privada: só o autor do reporte e o gestor veem."""
+
     __tablename__ = "foto"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    ocorrencia_id: Mapped[int] = mapped_column(
-        ForeignKey("ocorrencia.id", ondelete="CASCADE"), index=True
-    )
+    reporte_id: Mapped[int] = mapped_column(ForeignKey("reporte.id", ondelete="CASCADE"), index=True)
     nome_arquivo: Mapped[str] = mapped_column(String(255))
     tipo_conteudo: Mapped[str] = mapped_column(String(50))
     tamanho_bytes: Mapped[int] = mapped_column(Integer)
@@ -20,4 +20,4 @@ class Foto(Base):
         DateTime(timezone=True), default=agora, server_default=func.now()
     )
 
-    ocorrencia: Mapped["Ocorrencia"] = relationship(back_populates="fotos")
+    reporte: Mapped["Reporte"] = relationship(back_populates="fotos")
