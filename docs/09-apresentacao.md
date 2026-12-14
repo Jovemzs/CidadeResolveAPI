@@ -26,7 +26,7 @@ Um slide por tópico, com pouco texto e uma imagem ou captura de tela em cada.
 | 7 | **Modelo de dados** | Cinco tabelas e seus relacionamentos | Diagrama de [03-modelo-de-dados.md](03-modelo-de-dados.md) |
 | 8 | **Fluxo de status** | Cinco situações, transições bloqueadas, histórico | Diagrama de estados |
 | 9 | **Demonstração** | (ao vivo, ver abaixo) | |
-| 10 | **Testes** | 242 testes automatizados, Postman (fluxo com 75 verificações), Swagger, teste de carga com 200 usuários (mediana de 14 ms) | Captura do pytest e do relatório do Locust |
+| 10 | **Testes** | 245 testes automatizados, Postman (fluxo com 75 verificações), Swagger, teste de carga com 200 usuários (mediana de 14 ms) | Captura do pytest e do relatório do Locust |
 | 11 | **Boas práticas** | Camadas, SOLID, segurança, Git | Tabela SOLID |
 | 12 | **Resultados e próximos passos** | Como cada causa foi atacada; melhorias propostas | Tabela de [07-resultados-e-impacto.md](07-resultados-e-impacto.md) |
 | 13 | **Obrigado** | Links do repositório e do site | QR code do site |

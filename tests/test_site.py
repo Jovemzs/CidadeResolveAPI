@@ -51,3 +51,40 @@ def test_campo_vazio_vira_campo_obrigatorio(cliente, auth_cidadao):
     mensagens = {d["campo"]: d["mensagem"] for d in resposta.json()["erro"]["detalhes"]}
     assert mensagens["categoria_id"] == "Campo obrigatório."
     assert set(mensagens) == {"descricao", "categoria_id", "endereco", "bairro", "latitude", "longitude", "arquivos"}
+
+
+def test_pwa_manifesto_e_icones(cliente):
+    manifesto = cliente.get("/manifest.json")
+
+    assert manifesto.status_code == 200
+    dados = manifesto.json()
+    assert dados["display"] == "standalone"
+    assert dados["start_url"] == "/"
+    for icone in dados["icons"]:
+        assert cliente.get(icone["src"]).status_code == 200, icone["src"]
+    assert 'rel="manifest"' in cliente.get("/").text
+
+
+def test_service_worker_guarda_so_a_casca_e_nunca_a_api(cliente):
+    import re
+
+    resposta = cliente.get("/sw.js")
+
+    assert resposta.status_code == 200
+    codigo = resposta.text
+    casca = re.search(r"const CASCA = \[(.*?)\];", codigo, re.S).group(1)
+    caminhos = re.findall(r'"([^"]+)"', casca)
+    assert caminhos and not any(c.startswith(("/api", "/docs", "/saude")) for c in caminhos)
+    for caminho in caminhos:  # tudo o que ele pré-carrega existe
+        assert cliente.get(caminho).status_code == 200, caminho
+    assert '"/api/"' in codigo  # a API está na lista do que nunca é guardado
+
+
+def test_service_worker_lista_todos_os_scripts_do_site(cliente):
+    from pathlib import Path
+
+    frontend = Path(__file__).resolve().parent.parent / "frontend"
+    codigo = (frontend / "sw.js").read_text(encoding="utf-8")
+    for arquivo in frontend.glob("js/**/*.js"):
+        caminho = "/" + arquivo.relative_to(frontend).as_posix()
+        assert f'"{caminho}"' in codigo, f"{caminho} faltando na casca do sw.js"

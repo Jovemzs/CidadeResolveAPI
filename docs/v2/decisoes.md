@@ -81,3 +81,12 @@ Quando duas opções eram razoáveis, valeu a mais simples e segura.
 | F7 | Mesclagem: só problemas não encerrados; o destino fica com título, local e histórico; quem reportou os dois fica com o reporte do destino e o da origem é apagado com as fotos. Os dois problemas são travados em ordem de id. | Manter "uma pessoa, um reporte" sem escolha manual; travar sempre na mesma ordem evita *deadlock* entre mesclagens cruzadas. |
 | F8 | CSP sem `'unsafe-inline'` para scripts, mas com ele para estilos; `/docs` e `/redoc` sem CSP (os demais cabeçalhos valem). HSTS só fora de `AMBIENTE=dev`. | O Leaflet e as barras do painel usam `style=""`; o Swagger usa scripts de CDN e inline; HSTS em `http://localhost` atrapalharia o desenvolvimento. |
 | F9 | CI no GitHub Actions: pytest contra PostgreSQL 16 e `pip-audit -r requirements.txt`. | Mesmo banco do projeto; o `pip-audit` olha só as dependências de produção. |
+
+## PWA (Fase 6)
+
+| # | Decisão | Motivo |
+|---|---|---|
+| W1 | Manifesto em `manifest.json` (não `.webmanifest`) com ícones PNG 192, 512 e 512 *maskable* gerados pelo Pillow a partir do desenho do favicon. | `.json` sai com `Content-Type` correto do `StaticFiles` em qualquer sistema; Chrome exige PNG 192 e 512 para instalar. |
+| W2 | Service worker com lista fechada (`CASCA`) e estratégia rede-primeiro com cópia de reserva. API, Swagger, `/saude`, outras origens e métodos que não são GET nunca passam pelo cache. Um teste garante que todo `.js` do site está na lista. | Dado pessoal não pode ficar no cache do aparelho; rede-primeiro evita servir versão velha do site depois de um deploy. |
+| W3 | O registro do service worker fica em `js/app.js`, não num `<script>` inline. | A CSP proíbe script inline. |
+| W4 | Leaflet, fontes e mapa (outros domínios) não são guardados. Sem rede o site abre a casca, mas avisa o erro ao buscar dados. | Fora do escopo pedido ("só a casca estática"); guardar o mapa exigiria cache de terceiros. |

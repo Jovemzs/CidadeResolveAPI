@@ -151,3 +151,11 @@ window.addEventListener("sessao-expirada", () => {
 
 await carregarUsuario();
 renderizar();
+
+// PWA: o service worker guarda só a casca estática do site (nunca a API). Falhar aqui
+// não atrapalha nada: o site continua funcionando direto pela rede.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

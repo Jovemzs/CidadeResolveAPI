@@ -4,7 +4,7 @@ O projeto passa por quatro tipos de teste: **funcionais automatizados**, **manua
 
 | Tipo | Ferramenta | Onde está | Resultado |
 |---|---|---|---|
-| Funcional automatizado | pytest + TestClient | `tests/` | 242 testes passando (v1: 117) |
+| Funcional automatizado | pytest + TestClient | `tests/` | 245 testes passando (v1: 117) |
 | Manual / ponta a ponta | Postman (e newman) | `postman/` | 33 requisições, 75 verificações, nenhuma falha |
 | Manual exploratório | Swagger | `/docs` | Todos os endpoints testáveis pelo navegador |
 | Performance (carga) | Locust | `tests/performance/` | 200 usuários simultâneos com mediana de 14 ms |
@@ -33,7 +33,7 @@ pytest
 | `test_indicadores.py` | Valores calculados sobre um conjunto conhecido (inclusive reportes e níveis), filtro por período, acesso só para gestor | 8 |
 | `test_demo.py` | Dados de demonstração em todos os níveis do termômetro, idempotente | 1 |
 | `test_seed.py` | Carga inicial idempotente | 1 |
-| `test_site.py` | Site servido na raiz sem encobrir a API, mensagens de erro em português | 6 |
+| `test_site.py` | Site servido na raiz sem encobrir a API, mensagens de erro em português, manifesto do PWA e service worker que nunca guarda a API | 9 |
 
 Exemplo de verificação precisa, em `test_indicadores.py`: seis ocorrências com datas definidas, duas delas resolvidas em 10 h e 20 h. O teste confere taxa de resolução de 33,33% e tempo médio de exatamente 15,0 h.
 

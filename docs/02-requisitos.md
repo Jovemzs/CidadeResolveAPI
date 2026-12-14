@@ -71,6 +71,7 @@ Papéis: **público** (sem login), **cidadão** e **gestor**. Na v2, "ocorrênci
 |---|---|
 | RF28 | O sistema deve oferecer um site, servido pela própria API, com lista de ocorrências filtrável e mapa, detalhe com andamento e histórico, registro com ponto no mapa e fotos, e área do cidadão com as próprias ocorrências. |
 | RF29 | O site deve oferecer ao gestor a mudança de status, a gestão de categorias, a lista de reportes de cada problema com fotos e um painel com os indicadores. |
+| RF46 | O site pode ser instalado como PWA (manifesto e service worker). O service worker guarda só os arquivos estáticos do site, nunca respostas da API. |
 
 ### Identidade do cidadão (novo na v2)
 
