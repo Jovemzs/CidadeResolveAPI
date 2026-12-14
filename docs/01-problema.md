@@ -70,4 +70,4 @@ A v2 responde com:
 
 ## Fora do escopo deste protótipo
 
-Aplicativo instalável (.exe ou loja), integração com sistemas de prefeitura, SMS real, notificações por e-mail ou push, moderação de conteúdo e armazenamento externo de fotos. A interface web e o teste de carga, previstos inicialmente como melhorias futuras, foram incorporados ao projeto (ver [06-testes.md](06-testes.md)). Limitações e melhorias em [07-resultados-e-impacto.md](07-resultados-e-impacto.md).
+Integração com sistemas de prefeitura, SMS real, notificações por e-mail ou push, moderação de conteúdo e armazenamento externo de fotos. A interface web e o teste de carga, previstos inicialmente como melhorias futuras, foram incorporados ao projeto (ver [06-testes.md](06-testes.md)). Limitações e melhorias em [07-resultados-e-impacto.md](07-resultados-e-impacto.md).

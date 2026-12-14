@@ -61,7 +61,7 @@ Os controles de segurança, com o risco que sobra em cada um, estão em [10-segu
 
 ## 4. Próximos passos
 
-Ordenados por impacto para o usuário em relação ao esforço. Os itens de 1 a 10 ficaram fora da v2 de propósito.
+Ordenados por impacto para o usuário em relação ao esforço. Os itens de 1 a 9 ficaram fora da v2 de propósito.
 
 | Prioridade | Melhoria | Benefício | Esforço |
 |---|---|---|---|
@@ -74,10 +74,9 @@ Ordenados por impacto para o usuário em relação ao esforço. Os itens de 1 a 
 | 7 | Dossiê em PDF do problema (fotos, reportes, linha do tempo) | Documento para levar à prefeitura ou à imprensa | Médio |
 | 8 | Termômetro proporcional aos moradores do bairro | 50 reportes pesam diferente num bairro de 500 e num de 50 mil | Médio: precisa de base populacional confiável |
 | 9 | Integração com o sistema da prefeitura (156, ouvidoria) | O problema chega a quem resolve sem intermediário | Alto: depende de convênio |
-| 10 | Cliente instalável (.exe) | Uso fora do navegador | Alto; o site já funciona no celular |
-| 11 | Mapa de calor no painel do gestor | Mostra visualmente onde os problemas se concentram | Médio |
-| 12 | Prazo esperado por categoria, com alerta de atraso | Cobra o cumprimento de prazos | Médio |
-| 13 | Avaliação do atendimento pelo cidadão após a resolução | Mede a satisfação com o serviço | Baixo |
+| 10 | Mapa de calor no painel do gestor | Mostra visualmente onde os problemas se concentram | Médio |
+| 11 | Prazo esperado por categoria, com alerta de atraso | Cobra o cumprimento de prazos | Médio |
+| 12 | Avaliação do atendimento pelo cidadão após a resolução | Mede a satisfação com o serviço | Baixo |
 
 ## 5. Coleta de feedback dos usuários
 

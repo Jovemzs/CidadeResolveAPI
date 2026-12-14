@@ -206,12 +206,10 @@ Aplique os padrões do CardonHUB (identidade, acesso, entrada, plataforma):
 - **PWA**: `frontend/manifest.webmanifest` (nome, ícones, `display: standalone`, cor), `service-worker.js` que
   guarda **apenas** o shell estático (nunca `/api/`) e registro no `index.html`. Deve ser instalável no Android e
   no iPhone pelo navegador.
-- **Não** faça o `.exe` nesta entrega (decisão do dono do projeto: fica para depois).
 
 ## Fora do escopo desta entrega (listar como próximos passos em `docs/07`)
 
-Executável `.exe` para Windows (cliente pywebview + PyInstaller que abre a API hospedada; banco e regras ficam
-no servidor), dossiê em PDF do problema para enviar à prefeitura, integração com a prefeitura (interface `IntegracaoPrefeitura`
+Dossiê em PDF do problema para enviar à prefeitura, integração com a prefeitura (interface `IntegracaoPrefeitura`
 mais webhook assinado), SMS real, refresh token e 2FA do gestor, notificações por e-mail, moderação e denúncia,
 exportar e excluir dados (LGPD), termômetro proporcional aos moradores cadastrados no bairro, armazenamento em
 S3 ou Cloudinary.

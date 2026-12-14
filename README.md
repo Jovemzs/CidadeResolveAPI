@@ -66,7 +66,7 @@ Para parar: `docker compose down`. Para apagar também o banco e as fotos: `dock
 
 ### Instalar no celular (PWA)
 
-O site é um PWA: no Chrome ou no Edge do celular, abra o endereço e use **Adicionar à tela inicial** (ou **Instalar app**). O service worker (`frontend/sw.js`) guarda só os arquivos estáticos do site, para ele abrir rápido; **nunca guarda respostas da API**, que têm dados pessoais e fotos privadas. Sem rede, o site abre, mas não carrega problemas nem o mapa. Não há versão `.exe`. Ao mudar arquivos do site, troque `VERSAO` em `sw.js`.
+O site é um PWA: no Chrome ou no Edge do celular, abra o endereço e use **Adicionar à tela inicial** (ou **Instalar app**). O service worker (`frontend/sw.js`) guarda só os arquivos estáticos do site, para ele abrir rápido; **nunca guarda respostas da API**, que têm dados pessoais e fotos privadas. Sem rede, o site abre, mas não carrega problemas nem o mapa. Ao mudar arquivos do site, troque `VERSAO` em `sw.js`.
 
 ### Usar o Swagger com login
 
