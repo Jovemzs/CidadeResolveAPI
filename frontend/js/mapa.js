@@ -1,10 +1,11 @@
 import { esc } from "./html.js";
-import { marcadorStatus } from "./ui.js";
+import { NIVEIS, marcadorStatus, plural } from "./ui.js";
 
 const CENTRO_BRASIL = [-14.24, -51.93];
 
-function iconePino() {
-  return window.L.divIcon({ className: "", html: '<div class="pino"></div>', iconSize: [18, 18], iconAnchor: [9, 18], popupAnchor: [0, -18] });
+function iconePino(nivel) {
+  const classe = nivel ? `pino pino-${nivel.toLowerCase()}` : "pino";
+  return window.L.divIcon({ className: "", html: `<div class="${classe}"></div>`, iconSize: [18, 18], iconAnchor: [9, 18], popupAnchor: [0, -18] });
 }
 
 export function criarMapa(elemento, { centro = CENTRO_BRASIL, zoom = 4 } = {}) {
@@ -30,10 +31,13 @@ export function marcarOcorrencias(mapa, ocorrencias) {
     if (o.latitude === null || o.longitude === null) continue;
     const ponto = [o.latitude, o.longitude];
     pontos.push(ponto);
-    window.L.marker(ponto, { icon: iconePino(), title: o.titulo })
+    const nivel = o.termometro?.nivel;
+    const pressao = nivel ? `${NIVEIS[nivel]} · ${plural(o.total_reportes, "reporte", "reportes")}` : "";
+    // O título do marcador repete o nível em texto: a cor não é a única informação.
+    window.L.marker(ponto, { icon: iconePino(nivel), title: `${o.titulo} (${pressao})` })
       .addTo(mapa)
       .bindPopup(
-        `<a href="#/ocorrencias/${o.id}">${esc(o.titulo)}</a><br>${esc(o.bairro)}<br>${marcadorStatus(o.status)}`,
+        `<a href="#/ocorrencias/${o.id}">${esc(o.titulo)}</a><br>${esc(o.bairro)}<br>${esc(pressao)}<br>${marcadorStatus(o.status)}`,
       );
   }
   if (pontos.length === 1) mapa.setView(pontos[0], 15);

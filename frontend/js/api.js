@@ -9,6 +9,8 @@ export class ErroApi extends Error {
     this.status = status;
     this.codigo = erro?.codigo;
     this.detalhes = erro?.detalhes || [];
+    // Campos extras de alguns erros (ex.: candidatos próximos, ocorrencia_id).
+    this.dados = erro || {};
   }
 }
 
@@ -36,40 +38,62 @@ export function limparToken() {
   }
 }
 
-export async function api(caminho, { metodo = "GET", corpo, arquivo, params } = {}) {
+function cabecalhos() {
+  const token = obterToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function chamar(url, opcoes) {
+  try {
+    return await fetch(url, opcoes);
+  } catch {
+    throw new ErroApi(0, { mensagem: "Não foi possível falar com o servidor. Verifique a conexão e tente de novo." });
+  }
+}
+
+async function tratarErro(resposta) {
+  const dados = await resposta.json().catch(() => null);
+  if (resposta.status === 401 && obterToken()) {
+    limparToken();
+    window.dispatchEvent(new CustomEvent("sessao-expirada"));
+  }
+  throw new ErroApi(resposta.status, dados?.erro);
+}
+
+/**
+ * Chama a API. `corpo` vai como JSON; `formulario` (FormData) vai como multipart;
+ * `arquivo` é atalho para um único arquivo no campo "arquivo".
+ */
+export async function api(caminho, { metodo = "GET", corpo, formulario, arquivo, params } = {}) {
   const url = new URL(BASE + caminho, location.origin);
   for (const [chave, valor] of Object.entries(params || {})) {
     if (valor !== undefined && valor !== null && valor !== "") url.searchParams.set(chave, valor);
   }
 
-  const cabecalhos = {};
-  const token = obterToken();
-  if (token) cabecalhos.Authorization = `Bearer ${token}`;
-
+  const headers = cabecalhos();
   let body;
   if (arquivo) {
     body = new FormData();
     body.append("arquivo", arquivo);
+  } else if (formulario) {
+    body = formulario;
   } else if (corpo !== undefined) {
-    cabecalhos["Content-Type"] = "application/json";
+    headers["Content-Type"] = "application/json";
     body = JSON.stringify(corpo);
   }
 
-  let resposta;
-  try {
-    resposta = await fetch(url, { method: metodo, headers: cabecalhos, body });
-  } catch {
-    throw new ErroApi(0, { mensagem: "Não foi possível falar com o servidor. Verifique a conexão e tente de novo." });
-  }
-
+  const resposta = await chamar(url, { method: metodo, headers, body });
+  if (!resposta.ok) await tratarErro(resposta);
   if (resposta.status === 204) return null;
-  const dados = await resposta.json().catch(() => null);
-  if (!resposta.ok) {
-    if (resposta.status === 401 && token) {
-      limparToken();
-      window.dispatchEvent(new CustomEvent("sessao-expirada"));
-    }
-    throw new ErroApi(resposta.status, dados?.erro);
-  }
-  return dados;
+  return resposta.json().catch(() => null);
+}
+
+/**
+ * Fotos são privadas: a API só entrega com o token. Busca a imagem e devolve um
+ * endereço local (blob:) para usar no <img>. Quem chama deve liberar com URL.revokeObjectURL.
+ */
+export async function imagemPrivada(url) {
+  const resposta = await chamar(new URL(url, location.origin), { headers: cabecalhos() });
+  if (!resposta.ok) await tratarErro(resposta);
+  return URL.createObjectURL(await resposta.blob());
 }

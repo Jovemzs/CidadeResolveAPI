@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import { desenhar, h } from "../html.js";
 import { criarMapa, marcarOcorrencias } from "../mapa.js";
-import { STATUS, data, marcadorStatus, protocolo } from "../ui.js";
+import { NIVEIS, ORDENS, STATUS, animarTermometros, data, diasEmAberto, marcadorStatus, plural, protocolo, termometro } from "../ui.js";
 
 const POR_PAGINA = 10;
 
@@ -11,54 +11,53 @@ function cartao(o) {
       <div class="cartao-topo"><span class="protocolo">${protocolo(o.id)}</span>${marcadorStatus(o.status)}</div>
       <h2 class="cartao-titulo">${o.titulo}</h2>
       <p class="cartao-local">${o.endereco} · <strong>${o.bairro}</strong></p>
-      <p class="cartao-meta">${o.categoria.nome} · registrada em ${data(o.criado_em)} por ${o.autor.nome}</p>
+      ${termometro(o.termometro, { compacto: true })}
+      <p class="cartao-meta">${o.categoria.nome} · desde ${data(o.criado_em)} · ${diasEmAberto(o)}${o.eu_reportei ? h` · <span class="etiqueta">Você reportou</span>` : ""}</p>
     </a>`;
 }
 
 export async function render(principal, ctx) {
-  const { consulta, opcoes, sessao } = ctx;
-  const base = opcoes.minhas ? "/minhas" : "/";
+  const { consulta, sessao } = ctx;
   const filtros = {
     bairro: consulta.get("bairro") || "",
     categoria_id: consulta.get("categoria_id") || "",
     status: consulta.get("status") || "",
+    nivel_termometro: consulta.get("nivel_termometro") || "",
   };
+  const ordem = ORDENS[consulta.get("ordem")] ? consulta.get("ordem") : "recentes";
   const pagina = Math.max(1, Number(consulta.get("pagina")) || 1);
   const temFiltro = Object.values(filtros).some(Boolean);
 
   const [categorias, resultado] = await Promise.all([
     api("/categorias", { params: { incluir_inativas: true } }),
-    api("/ocorrencias", { params: { ...filtros, minhas: opcoes.minhas || undefined, pagina, tamanho: POR_PAGINA } }),
+    api("/ocorrencias", { params: { ...filtros, ordem, pagina, tamanho: POR_PAGINA } }),
   ]);
   if (!ctx.ehAtual()) return;
 
   const totalPaginas = Math.max(1, Math.ceil(resultado.total / POR_PAGINA));
   const endereco = (novaPagina) => {
-    const p = new URLSearchParams({ ...Object.fromEntries(Object.entries(filtros).filter(([, v]) => v)), pagina: novaPagina });
-    return `#${base}?${p}`;
+    const p = new URLSearchParams({ ...Object.fromEntries(Object.entries(filtros).filter(([, v]) => v)), ordem, pagina: novaPagina });
+    return `#/?${p}`;
   };
 
   const vazio = temFiltro
     ? h`<div class="caixa vazio"><h2>Nada encontrado com esses filtros</h2>
-        <p>Tente outro bairro ou outra situação.</p><a class="botao botao-contorno" href="#${base}">Limpar filtros</a></div>`
-    : opcoes.minhas
-      ? h`<div class="caixa vazio"><h2>Você ainda não registrou ocorrências</h2>
-          <p>Viu algum problema no bairro? Registre e acompanhe por aqui.</p><a class="botao" href="#/nova">Registrar ocorrência</a></div>`
-      : h`<div class="caixa vazio"><h2>Nenhuma ocorrência registrada ainda</h2>
-          <p>Seja a primeira pessoa a registrar um problema da cidade.</p><a class="botao" href="#/nova">Registrar ocorrência</a></div>`;
+        <p>Tente outro bairro, outra situação ou outro nível.</p><a class="botao botao-contorno" href="#/">Limpar filtros</a></div>`
+    : h`<div class="caixa vazio"><h2>Nenhum problema reportado ainda</h2>
+        <p>Seja a primeira pessoa a reportar um problema da cidade.</p><a class="botao" href="#/reportar">Reportar problema</a></div>`;
 
   desenhar(principal, h`
-    ${!sessao.usuario && !opcoes.minhas ? h`
+    ${!sessao.usuario ? h`
       <section class="chamada">
         <div><strong>Viu um buraco, um poste apagado ou lixo na calçada?</strong>
-        <p>Registre o problema com foto e localização e acompanhe cada etapa até a solução.</p></div>
+        <p>Reporte com foto e localização. Se outras pessoas já reportaram, seu reporte soma ao delas e o termômetro sobe.</p></div>
         <a class="botao" href="#/cadastrar">Criar conta grátis</a>
       </section>` : ""}
 
     <header class="cabecalho-pagina">
       <div>
-        <h1>${opcoes.minhas ? "Minhas ocorrências" : "Ocorrências na cidade"}</h1>
-        <p>${resultado.total === 1 ? "1 ocorrência" : `${resultado.total} ocorrências`}${temFiltro ? " com os filtros escolhidos" : ""}, das mais recentes para as mais antigas.</p>
+        <h1>Problemas na cidade</h1>
+        <p>${plural(resultado.total, "problema", "problemas")}${temFiltro ? " com os filtros escolhidos" : ""}, ordenados por: ${ORDENS[ordem].toLowerCase()}.</p>
       </div>
     </header>
 
@@ -73,6 +72,14 @@ export async function render(principal, ctx) {
         <select name="status"><option value="">Todas</option>
           ${Object.entries(STATUS).map(([valor, rotulo]) => h`<option value="${valor}" ${valor === filtros.status ? h`selected` : ""}>${rotulo}</option>`)}
         </select></label>
+      <label class="campo"><span>Pressão</span>
+        <select name="nivel_termometro"><option value="">Todas</option>
+          ${Object.entries(NIVEIS).map(([valor, rotulo]) => h`<option value="${valor}" ${valor === filtros.nivel_termometro ? h`selected` : ""}>${rotulo}</option>`)}
+        </select></label>
+      <label class="campo"><span>Ordenar por</span>
+        <select name="ordem">
+          ${Object.entries(ORDENS).map(([valor, rotulo]) => h`<option value="${valor}" ${valor === ordem ? h`selected` : ""}>${rotulo}</option>`)}
+        </select></label>
       <button class="botao" type="submit">Filtrar</button>
     </form>
 
@@ -86,18 +93,25 @@ export async function render(principal, ctx) {
             ${pagina < totalPaginas ? h`<a class="botao botao-contorno botao-pequeno" href="${endereco(pagina + 1)}">Próximas</a>` : h`<span></span>`}
           </nav>` : ""}
       </div>
-      <div class="mapa" id="mapa" aria-label="Mapa das ocorrências desta página"></div>
+      <div>
+        <div class="mapa" id="mapa" aria-label="Mapa dos problemas desta página"></div>
+        <ul class="legenda" aria-label="Legenda do mapa">
+          ${Object.entries(NIVEIS).map(([nivel, rotulo]) => h`<li><span class="pino-legenda pino-${nivel.toLowerCase()}" aria-hidden="true"></span>${rotulo}</li>`)}
+        </ul>
+      </div>
     </div>
   `);
 
+  animarTermometros(principal);
   marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), resultado.itens);
 
   const form = principal.querySelector("#filtros");
   const aplicar = () => {
-    const dados = new FormData(form);
     const p = new URLSearchParams();
-    for (const [chave, valor] of dados) if (String(valor).trim()) p.set(chave, String(valor).trim());
-    ctx.navegar(p.size ? `${base}?${p}` : base);
+    for (const [chave, valor] of new FormData(form)) {
+      if (String(valor).trim() && !(chave === "ordem" && valor === "recentes")) p.set(chave, String(valor).trim());
+    }
+    ctx.navegar(p.size ? `/?${p}` : "/");
   };
   form.addEventListener("submit", (e) => {
     e.preventDefault();

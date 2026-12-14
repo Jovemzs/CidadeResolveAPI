@@ -1,3 +1,4 @@
+import { imagemPrivada } from "./api.js";
 import { esc, h } from "./html.js";
 
 export const STATUS = {
@@ -8,6 +9,8 @@ export const STATUS = {
   REJEITADA: "Rejeitada",
 };
 
+export const FINAIS = ["RESOLVIDA", "REJEITADA"];
+
 // Mesmo fluxo aplicado pela API. O servidor continua sendo quem decide.
 export const PROXIMOS_STATUS = {
   ABERTA: ["EM_ANALISE", "REJEITADA"],
@@ -15,6 +18,19 @@ export const PROXIMOS_STATUS = {
   EM_ATENDIMENTO: ["RESOLVIDA"],
   RESOLVIDA: [],
   REJEITADA: [],
+};
+
+export const NIVEIS = {
+  VERDE: "Pressão baixa",
+  AMARELO: "Pressão moderada",
+  LARANJA: "Pressão alta",
+  VERMELHO: "Pressão muito alta",
+};
+
+export const ORDENS = {
+  recentes: "Mais recentes",
+  mais_reportadas: "Mais reportados",
+  mais_antigas_abertas: "Abertos há mais tempo",
 };
 
 export const TAMANHO_MAXIMO_FOTO = 5 * 1024 * 1024;
@@ -28,6 +44,39 @@ export function protocolo(id) {
   return `Nº ${String(id).padStart(4, "0")}`;
 }
 
+export const plural = (n, um, varios) => `${numero(n)} ${n === 1 ? um : varios}`;
+
+/**
+ * Termômetro de pressão popular. A cor nunca é a única informação: sempre vem com o
+ * nome do nível e o número de reportes. A barra cresce até a largura real (transição CSS).
+ */
+export function termometro(t, { compacto = false } = {}) {
+  const nivel = t.nivel.toLowerCase();
+  const falta = t.proximo_limite === null ? "Nível máximo de pressão" : `Faltam ${numero(t.proximo_limite - t.total)} para o próximo nível`;
+  return h`
+    <div class="termometro termometro-${nivel} ${compacto ? "termometro-compacto" : ""}">
+      <div class="termometro-rotulo">
+        <strong>${plural(t.total, "reporte", "reportes")}</strong>
+        <span class="termometro-nivel">${NIVEIS[t.nivel]}</span>
+      </div>
+      <div class="termometro-trilho" role="meter" aria-valuemin="0" aria-valuemax="100"
+           aria-valuenow="${t.percentual_ate_vermelho}" aria-label="Pressão popular: ${NIVEIS[t.nivel]}, ${plural(t.total, "reporte", "reportes")}">
+        <span class="termometro-barra" data-largura="${Math.max(t.percentual_ate_vermelho, 2)}"></span>
+      </div>
+      ${compacto ? "" : h`<span class="dica">${falta}</span>`}
+    </div>`;
+}
+
+/** Depois de desenhar, anima as barras do termômetro do zero até a largura real. */
+export function animarTermometros(raiz) {
+  const barras = raiz.querySelectorAll(".termometro-barra[data-largura]");
+  requestAnimationFrame(() => {
+    barras.forEach((barra) => {
+      barra.style.width = `${barra.dataset.largura}%`;
+    });
+  });
+}
+
 const formatoData = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const formatoDataHora = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -38,6 +87,11 @@ export const dataHora = (iso) => (iso ? formatoDataHora.format(new Date(iso)) : 
 
 export const numero = (valor, casas = 0) =>
   Number(valor).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+export function diasEmAberto(o) {
+  if (FINAIS.includes(o.status)) return `Ficou ${plural(o.dias_em_aberto, "dia", "dias")} em aberto`;
+  return o.dias_em_aberto === 0 ? "Aberto hoje" : `Aberto há ${plural(o.dias_em_aberto, "dia", "dias")}`;
+}
 
 /** Mostra os erros devolvidos pela API junto dos campos do formulário. */
 export function exibirErros(formulario, erro) {
@@ -74,11 +128,13 @@ export function limparErros(formulario) {
 export async function comCarregamento(botao, texto, acao) {
   const original = botao.textContent;
   botao.disabled = true;
+  botao.classList.add("enviando");
   botao.textContent = texto;
   try {
     return await acao();
   } finally {
     botao.disabled = false;
+    botao.classList.remove("enviando");
     botao.textContent = original;
   }
 }
@@ -102,5 +158,55 @@ export function confirmarEmDoisCliques(botao, textoConfirmar, acao) {
     armado = false;
     botao.textContent = original;
     await acao();
+  });
+}
+
+/** Grade de fotos privadas: desenha os espaços e carrega cada imagem com o token. */
+export function gradeFotos(fotos, { remover = false, rotulo = "Foto" } = {}) {
+  return h`<div class="fotos">${fotos.map((f, i) => h`
+    <figure class="foto">
+      <img data-foto-privada="${f.url}" alt="${rotulo} ${i + 1}">
+      ${remover ? h`<button type="button" class="botao botao-perigo botao-pequeno" data-excluir-foto="${f.id}">Remover</button>` : ""}
+    </figure>`)}</div>`;
+}
+
+export function carregarFotosPrivadas(raiz) {
+  raiz.querySelectorAll("img[data-foto-privada]").forEach(async (img) => {
+    try {
+      const endereco = await imagemPrivada(img.dataset.fotoPrivada);
+      img.addEventListener("load", () => URL.revokeObjectURL(endereco), { once: true });
+      img.src = endereco;
+    } catch {
+      img.replaceWith(Object.assign(document.createElement("span"), { className: "dica", textContent: "Foto indisponível" }));
+    }
+  });
+}
+
+/** Confere as fotos escolhidas antes de enviar: quantidade, tamanho e tipo. */
+export function conferirFotos(arquivos, { minimo = 1, maximo = MAXIMO_FOTOS } = {}) {
+  if (arquivos.length < minimo) return "Envie pelo menos uma foto do problema.";
+  if (arquivos.length > maximo) return `Escolha no máximo ${maximo} fotos.`;
+  const grande = arquivos.find((f) => f.size > TAMANHO_MAXIMO_FOTO);
+  if (grande) return `A foto "${grande.name}" passa de 5 MB. Escolha uma imagem menor.`;
+  const outra = arquivos.find((f) => f.type && !f.type.startsWith("image/"));
+  if (outra) return `"${outra.name}" não é uma imagem.`;
+  return null;
+}
+
+/** Pré-visualização local das fotos escolhidas num <input type="file">. */
+export function previsualizar(input, destino) {
+  input.addEventListener("change", () => {
+    destino.querySelectorAll("img").forEach((img) => URL.revokeObjectURL(img.src));
+    destino.replaceChildren(
+      ...Array.from(input.files).map((arquivo) => {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(arquivo);
+        img.alt = `Pré-visualização de ${arquivo.name}`;
+        const figura = document.createElement("figure");
+        figura.className = "foto";
+        figura.append(img);
+        return figura;
+      }),
+    );
   });
 }

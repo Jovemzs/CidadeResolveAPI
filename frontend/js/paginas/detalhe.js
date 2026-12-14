@@ -2,18 +2,23 @@ import { api } from "../api.js";
 import { desenhar, h } from "../html.js";
 import { criarMapa, marcarOcorrencias } from "../mapa.js";
 import {
-  MAXIMO_FOTOS,
+  FINAIS,
   PROXIMOS_STATUS,
   STATUS,
-  TAMANHO_MAXIMO_FOTO,
+  animarTermometros,
+  carregarFotosPrivadas,
   comCarregamento,
   confirmarEmDoisCliques,
   data,
   dataHora,
+  diasEmAberto,
   exibirErros,
+  gradeFotos,
   limparErros,
   marcadorStatus,
+  plural,
   protocolo,
+  termometro,
 } from "../ui.js";
 
 const PERCURSO = ["ABERTA", "EM_ANALISE", "EM_ATENDIMENTO", "RESOLVIDA"];
@@ -34,7 +39,7 @@ function trilha(ocorrencia, historico) {
     </li>`;
 
   return h`
-    <ol class="trilha" aria-label="Andamento da ocorrência">
+    <ol class="trilha" aria-label="Andamento do problema">
       ${paradas.map((s, i) => parada(s, i < atual || rejeitada ? "feita" : i === atual ? "atual" : "futura"))}
       ${rejeitada ? parada("REJEITADA", "rejeitada") : ""}
     </ol>`;
@@ -43,27 +48,47 @@ function trilha(ocorrencia, historico) {
 function itemHistorico(r) {
   return h`
     <li>
-      <span>${r.status_anterior ? h`${marcadorStatus(r.status_anterior)} → ` : "Registrada como "}${marcadorStatus(r.status_novo)}</span>
-      <span class="quando">${dataHora(r.criado_em)} · ${r.alterado_por.nome}</span>
+      <span>${r.status_anterior ? h`${marcadorStatus(r.status_anterior)} → ` : "Registrado como "}${marcadorStatus(r.status_novo)}</span>
+      <span class="quando">${dataHora(r.criado_em)} · ${r.responsavel}</span>
       ${r.comentario ? h`<blockquote>${r.comentario}</blockquote>` : ""}
+    </li>`;
+}
+
+function participacao(ocorrencia, usuario) {
+  if (usuario?.papel === "GESTOR") return "";
+  if (ocorrencia.eu_reportei) {
+    return h`<p class="caixa-aviso"><strong>Você já reportou este problema.</strong> Seus reportes e fotos estão em <a href="#/meus-reportes">Meus reportes</a>.</p>`;
+  }
+  if (FINAIS.includes(ocorrencia.status)) {
+    return h`<p class="dica">Este problema foi encerrado e não recebe novos reportes. Se ele voltou, <a href="#/reportar">reporte de novo</a>.</p>`;
+  }
+  return h`<p><a class="botao" href="#/ocorrencias/${ocorrencia.id}/reportar">Também vi este problema</a></p>`;
+}
+
+function reporteGestor(r) {
+  return h`
+    <li class="reporte">
+      <div class="cartao-topo"><strong>${r.autor}</strong><span class="dica">${r.bairro_morador || "Bairro não informado"} · ${dataHora(r.criado_em)}</span></div>
+      <p class="descricao">${r.descricao}</p>
+      ${gradeFotos(r.fotos, { rotulo: `Foto do reporte de ${r.autor}` })}
     </li>`;
 }
 
 export async function render(principal, ctx) {
   const id = ctx.params[0];
-  const [ocorrencia, historico] = await Promise.all([api(`/ocorrencias/${id}`), api(`/ocorrencias/${id}/historico`)]);
-  if (!ctx.ehAtual()) return;
-
   const usuario = ctx.sessao.usuario;
   const ehGestor = usuario?.papel === "GESTOR";
-  const ehDono = usuario?.id === ocorrencia.autor.id;
-  const podeModificar = ehGestor || (ehDono && ocorrencia.status === "ABERTA");
+  const [ocorrencia, historico, reportes] = await Promise.all([
+    api(`/ocorrencias/${id}`),
+    api(`/ocorrencias/${id}/historico`),
+    ehGestor ? api(`/ocorrencias/${id}/reportes`) : null,
+  ]);
+  if (!ctx.ehAtual()) return;
+
   const proximos = PROXIMOS_STATUS[ocorrencia.status];
-  const temPonto = ocorrencia.latitude !== null;
-  const cabeMaisFotos = ocorrencia.fotos.length < MAXIMO_FOTOS;
 
   desenhar(principal, h`
-    <a class="voltar" href="#/">← Todas as ocorrências</a>
+    <a class="voltar" href="#/">← Todos os problemas</a>
 
     <section class="placa" aria-labelledby="titulo-ocorrencia">
       <div class="placa-interna">
@@ -81,39 +106,34 @@ export async function render(principal, ctx) {
     <div class="detalhe-grade">
       <div>
         <section class="caixa">
+          <h2>Pressão popular</h2>
+          ${termometro(ocorrencia.termometro)}
+          <p class="dias">${diasEmAberto(ocorrencia)}</p>
+          ${participacao(ocorrencia, usuario)}
+        </section>
+
+        <section class="caixa">
           <h2>O problema</h2>
           <p class="descricao">${ocorrencia.descricao}</p>
           <dl class="dados">
             <dt>Endereço</dt><dd>${ocorrencia.endereco}</dd>
             <dt>Bairro</dt><dd>${ocorrencia.bairro}</dd>
-            <dt>Registrada por</dt><dd>${ocorrencia.autor.nome}, em ${dataHora(ocorrencia.criado_em)}</dd>
-            ${ocorrencia.resolvido_em ? h`<dt>Resolvida em</dt><dd>${dataHora(ocorrencia.resolvido_em)}</dd>` : ""}
+            <dt>Reportado desde</dt><dd>${dataHora(ocorrencia.criado_em)}</dd>
+            ${ocorrencia.resolvido_em ? h`<dt>Resolvido em</dt><dd>${dataHora(ocorrencia.resolvido_em)}</dd>` : ""}
           </dl>
-          ${podeModificar ? h`
+          ${ehGestor ? h`
             <div class="acoes" style="margin-top:20px">
-              <a class="botao botao-contorno" href="#/ocorrencias/${ocorrencia.id}/editar">Editar ocorrência</a>
-              <button type="button" class="botao botao-perigo" id="excluir">Excluir ocorrência</button>
+              <a class="botao botao-contorno" href="#/ocorrencias/${ocorrencia.id}/editar">Editar problema</a>
+              <button type="button" class="botao botao-perigo" id="excluir">Excluir problema</button>
             </div>` : ""}
-          ${ehDono && !ehGestor && ocorrencia.status !== "ABERTA" ? h`
-            <p class="dica" style="margin-top:16px">A ocorrência já está em atendimento, então não pode mais ser editada.</p>` : ""}
         </section>
 
-        <section class="caixa">
-          <h2>Fotos</h2>
-          ${ocorrencia.fotos.length
-            ? h`<div class="fotos">${ocorrencia.fotos.map((f, i) => h`
-                <figure class="foto" style="margin:0">
-                  <a href="${f.url}" target="_blank" rel="noopener"><img src="${f.url}" alt="Foto ${i + 1} da ocorrência" loading="lazy"></a>
-                  ${podeModificar ? h`<button type="button" class="botao botao-perigo botao-pequeno" data-excluir-foto="${f.id}">Remover</button>` : ""}
-                </figure>`)}</div>`
-            : h`<p class="dica">Nenhuma foto enviada.</p>`}
-          ${podeModificar && cabeMaisFotos ? h`
-            <form class="envio-foto" id="form-foto">
-              <label class="campo"><span>Adicionar foto <span class="dica">(JPEG, PNG ou WebP, até 5 MB; ${MAXIMO_FOTOS - ocorrencia.fotos.length} restante(s))</span></span>
-                <input type="file" name="arquivo" accept="image/jpeg,image/png,image/webp" required></label>
-              <button class="botao" type="submit">Enviar foto</button>
-            </form>` : ""}
-        </section>
+        ${ehGestor ? h`
+          <section class="caixa">
+            <h2>Reportes (${reportes.length})</h2>
+            <p class="dica">Visível só para a equipe de gestão. Nome abreviado e bairro de quem reportou.</p>
+            <ol class="reportes">${reportes.map(reporteGestor)}</ol>
+          </section>` : ""}
       </div>
 
       <div>
@@ -126,12 +146,12 @@ export async function render(principal, ctx) {
                   ${proximos.map((s, i) => h`
                     <label class="opcao"><input type="radio" name="status" value="${s}" ${i === 0 ? h`checked` : ""}> ${marcadorStatus(s)}</label>`)}
                 </fieldset>
-                <label class="campo"><span>Comentário <span class="dica">(obrigatório para rejeitar)</span></span>
+                <label class="campo"><span>Comentário público <span class="dica">(obrigatório para rejeitar)</span></span>
                   <textarea name="comentario" maxlength="500" placeholder="Ex.: Equipe agendada para quinta-feira."></textarea></label>
                 <p class="erro-geral" hidden></p>
                 <button class="botao" type="submit">Salvar andamento</button>
               </form>`
-            : h`<p>Esta ocorrência está encerrada como <strong>${STATUS[ocorrencia.status].toLowerCase()}</strong>.</p>`}
+            : h`<p>Este problema está encerrado como <strong>${STATUS[ocorrencia.status].toLowerCase()}</strong>.</p>`}
           </section>` : ""}
 
         <section class="caixa">
@@ -139,59 +159,29 @@ export async function render(principal, ctx) {
           <ol class="historico">${historico.map(itemHistorico)}</ol>
         </section>
 
-        ${temPonto ? h`<section class="caixa"><h2>Localização</h2><div class="mapa" id="mapa"></div></section>` : ""}
+        <section class="caixa"><h2>Localização</h2><div class="mapa" id="mapa"></div></section>
       </div>
     </div>
   `);
 
-  if (temPonto) marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), [ocorrencia]);
+  animarTermometros(principal);
+  carregarFotosPrivadas(principal);
+  marcarOcorrencias(criarMapa(principal.querySelector("#mapa")), [ocorrencia]);
 
   const recarregar = () => ctx.navegar(`/ocorrencias/${ocorrencia.id}`);
 
   const botaoExcluir = principal.querySelector("#excluir");
   if (botaoExcluir) {
-    confirmarEmDoisCliques(botaoExcluir, "Clique de novo para excluir", async () => {
+    confirmarEmDoisCliques(botaoExcluir, `Excluir com ${plural(ocorrencia.total_reportes, "reporte", "reportes")}?`, async () => {
       try {
         await api(`/ocorrencias/${ocorrencia.id}`, { metodo: "DELETE" });
-        ctx.avisar("Ocorrência excluída.");
-        ctx.navegar(ehDono ? "/minhas" : "/");
+        ctx.avisar("Problema excluído.");
+        ctx.navegar("/");
       } catch (erro) {
         ctx.avisar(erro.message, "erro");
       }
     });
   }
-
-  principal.querySelectorAll("[data-excluir-foto]").forEach((botao) => {
-    confirmarEmDoisCliques(botao, "Confirmar", async () => {
-      try {
-        await api(`/fotos/${botao.dataset.excluirFoto}`, { metodo: "DELETE" });
-        ctx.avisar("Foto removida.");
-        recarregar();
-      } catch (erro) {
-        ctx.avisar(erro.message, "erro");
-      }
-    });
-  });
-
-  const formFoto = principal.querySelector("#form-foto");
-  formFoto?.addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    const arquivo = formFoto.elements.arquivo.files[0];
-    if (!arquivo) return;
-    if (arquivo.size > TAMANHO_MAXIMO_FOTO) {
-      ctx.avisar("A foto passa de 5 MB. Escolha uma imagem menor.", "erro");
-      return;
-    }
-    await comCarregamento(formFoto.querySelector("button"), "Enviando…", async () => {
-      try {
-        await api(`/ocorrencias/${ocorrencia.id}/fotos`, { metodo: "POST", arquivo });
-        ctx.avisar("Foto enviada.");
-        recarregar();
-      } catch (erro) {
-        ctx.avisar(erro.message, "erro");
-      }
-    });
-  });
 
   const formStatus = principal.querySelector("#form-status");
   formStatus?.addEventListener("submit", async (evento) => {

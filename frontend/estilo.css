@@ -18,6 +18,12 @@
   --st-resolvida: #18794E;
   --st-rejeitada: #B42318;
 
+  /* Termômetro: a cor acompanha sempre o nome do nível e o número de reportes. */
+  --nv-verde: #18794E;
+  --nv-amarelo: #A16207;
+  --nv-laranja: #C2410C;
+  --nv-vermelho: #B42318;
+
   --fonte-placa: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --fonte-texto: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --fonte-dado: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -101,7 +107,7 @@ img { max-width: 100%; display: block; }
 .campo > span, .rotulo { font-weight: 700; font-size: 0.92rem; }
 .dica { font-weight: 400; color: var(--tinta-2); font-size: 0.85rem; }
 
-input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="search"], select, textarea {
+input[type="text"], input[type="email"], input[type="password"], input[type="date"], input[type="search"], input[type="tel"], select, textarea {
   width: 100%; font: inherit; color: var(--tinta);
   background: var(--branco); border: 1.5px solid var(--linha); border-radius: 8px; padding: 10px 12px;
 }
@@ -165,7 +171,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .chamada p { color: var(--tinta-2); }
 .chamada strong { color: var(--tinta); display: block; font-size: 1.08rem; margin-bottom: 2px; }
 
-.filtros { display: grid; grid-template-columns: 2fr 1.4fr 1.2fr auto; gap: 12px; align-items: end; margin-bottom: 20px; }
+.filtros { display: grid; grid-template-columns: 1.6fr repeat(4, minmax(0, 1.1fr)) auto; gap: 12px; align-items: end; margin-bottom: 20px; }
 
 .lista-com-mapa { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .lista-com-mapa .mapa { position: sticky; top: 84px; height: min(70vh, 620px); }
@@ -236,7 +242,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 
 /* ---------- Painel de indicadores ---------- */
 
-.numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
 .numero { background: var(--branco); border: 1px solid var(--linha); border-radius: var(--raio); padding: 18px; display: grid; gap: 4px; }
 .numero-valor { font-family: var(--fonte-placa); font-weight: 700; font-size: 2.6rem; line-height: 1; color: var(--azul); }
 .numero-rotulo { font-weight: 700; }
@@ -269,6 +275,78 @@ td .acoes { justify-content: flex-end; }
 .etiqueta-inativa { background: #E9EDF2; color: var(--tinta-2); }
 .nova-categoria { display: grid; grid-template-columns: 1fr 2fr auto; gap: 12px; align-items: end; }
 
+.barra-preenchida.nivel-verde { --cor: var(--nv-verde); }
+.barra-preenchida.nivel-amarelo { --cor: var(--nv-amarelo); }
+.barra-preenchida.nivel-laranja { --cor: var(--nv-laranja); }
+.barra-preenchida.nivel-vermelho { --cor: var(--nv-vermelho); }
+.numero-celula { font-family: var(--fonte-dado); text-align: right; }
+
+/* ---------- Termômetro de pressão popular ---------- */
+
+.termometro { --cor: var(--nv-verde); display: grid; gap: 6px; }
+.termometro-verde { --cor: var(--nv-verde); }
+.termometro-amarelo { --cor: var(--nv-amarelo); }
+.termometro-laranja { --cor: var(--nv-laranja); }
+.termometro-vermelho { --cor: var(--nv-vermelho); }
+.termometro-rotulo { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.termometro-rotulo strong { font-family: var(--fonte-placa); font-size: 1.35rem; color: var(--tinta); }
+.termometro-nivel { font-weight: 700; font-size: 0.88rem; color: var(--cor); display: inline-flex; align-items: center; gap: 6px; }
+.termometro-nivel::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--cor); }
+.termometro-trilho { height: 12px; background: var(--nevoa); border: 1px solid var(--linha); border-radius: 99px; overflow: hidden; }
+.termometro-barra { display: block; height: 100%; width: 0; background: var(--cor); border-radius: 99px; transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.termometro-compacto .termometro-rotulo strong { font-size: 1.05rem; }
+.termometro-compacto .termometro-trilho { height: 8px; }
+.dias { margin-top: 10px; color: var(--tinta-2); font-weight: 700; }
+
+.etiqueta-alerta { background: #FEF3C7; color: #7A4B00; text-decoration: none; }
+.etiqueta-verde { background: #DCF2E6; color: #0F5132; }
+.etiqueta-amarelo { background: #FEF3C7; color: #7A4B00; }
+.etiqueta-laranja { background: #FFE4D5; color: #8A2C05; }
+.etiqueta-vermelho { background: #FBDAD6; color: #7A1A12; }
+
+/* Marcadores do mapa por nível, com legenda em texto ao lado. */
+.pino-verde { background: var(--nv-verde); }
+.pino-amarelo { background: var(--nv-amarelo); }
+.pino-laranja { background: var(--nv-laranja); }
+.pino-vermelho { background: var(--nv-vermelho); }
+.legenda { list-style: none; margin: 10px 0 0; padding: 0; display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 0.85rem; color: var(--tinta-2); }
+.legenda li { display: inline-flex; align-items: center; gap: 6px; }
+.pino-legenda { width: 12px; height: 12px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--branco); box-shadow: 0 0 0 1px var(--linha); }
+
+/* ---------- Reportar ---------- */
+
+.grupo { border: 0; padding: 0; margin: 0; display: grid; gap: 16px; }
+.grupo legend { font-family: var(--fonte-placa); font-weight: 600; font-size: 1.25rem; margin-bottom: 4px; padding: 0; }
+.grupo + .grupo { border-top: 1px solid var(--linha); padding-top: 18px; }
+.candidatos { border: 2px solid var(--azul); background: var(--azul-claro); border-radius: var(--raio); padding: 18px; display: grid; gap: 14px; animation: surgir 0.25s ease-out; }
+.candidatos h2 { font-size: 1.3rem; }
+.cartao-candidato { list-style: none; }
+.caixa-aviso { background: var(--azul-claro); border-left: 4px solid var(--azul); border-radius: 6px; padding: 10px 14px; }
+.aviso-dev { background: #FEF3C7; color: #7A4B00; border: 1px dashed #A16207; border-radius: 6px; padding: 10px 14px; font-family: var(--fonte-dado); }
+.previa { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.previa:empty { display: none; }
+.previa-perfil { grid-template-columns: 120px; }
+.resumo-problema { display: grid; gap: 8px; }
+.aceite { display: flex; gap: 10px; align-items: flex-start; }
+.aceite input { margin-top: 4px; width: 18px; height: 18px; }
+.codigo { font-family: var(--fonte-dado); font-size: 1.6rem; letter-spacing: 0.4em; text-align: center; max-width: 260px; }
+.estreito.largo { max-width: 680px; }
+.linha-cidade { grid-template-columns: 1fr 70px; gap: 12px; }
+
+.lista-reportes, .reportes { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.lista-reportes .reporte { display: grid; gap: 10px; }
+.reportes .reporte { display: grid; gap: 8px; border-top: 1px solid var(--linha); padding-top: 14px; }
+.reportes .reporte:first-child { border-top: 0; padding-top: 0; }
+.foto { margin: 0; }
+
+.texto-legal { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+.texto-legal h2 { margin-top: 10px; }
+.texto-legal ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+
+/* Feedback de envio: o botão "respira" enquanto a requisição está no ar. */
+.botao.enviando { animation: respirar 1.2s ease-in-out infinite; }
+@keyframes respirar { 50% { opacity: 0.75; } }
+
 /* ---------- Avisos ---------- */
 
 .avisos { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 1000; max-width: min(380px, calc(100vw - 32px)); }
@@ -286,7 +364,6 @@ td .acoes { justify-content: flex-end; }
   .lista-com-mapa, .detalhe-grade { grid-template-columns: 1fr; }
   .lista-com-mapa .mapa { position: static; height: 300px; order: -1; }
   .filtros { grid-template-columns: 1fr 1fr; }
-  .numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 600px) {
@@ -300,8 +377,8 @@ td .acoes { justify-content: flex-end; }
   .parada { grid-template-columns: 24px 1fr; justify-items: start; text-align: left; column-gap: 12px; }
   .parada::before { display: none; }
   .parada-ponto { grid-row: span 2; }
-  .numeros { grid-template-columns: 1fr 1fr; }
   .numero-valor { font-size: 2.1rem; }
+  .linha-cidade { grid-template-columns: 1fr 70px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

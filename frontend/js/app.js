@@ -6,16 +6,23 @@ import * as detalhe from "./paginas/detalhe.js";
 import * as entrar from "./paginas/entrar.js";
 import * as formulario from "./paginas/formulario.js";
 import * as lista from "./paginas/lista.js";
+import * as meusReportes from "./paginas/meus-reportes.js";
 import * as painel from "./paginas/painel.js";
+import * as reportar from "./paginas/reportar.js";
+import * as termos from "./paginas/termos.js";
+import * as verificar from "./paginas/verificar.js";
 
 const ROTAS = [
-  { padrao: /^\/$/, pagina: lista, titulo: "Ocorrências" },
-  { padrao: /^\/minhas$/, pagina: lista, opcoes: { minhas: true }, exige: "login", titulo: "Minhas ocorrências" },
-  { padrao: /^\/nova$/, pagina: formulario, exige: "login", titulo: "Registrar ocorrência" },
-  { padrao: /^\/ocorrencias\/(\d+)$/, pagina: detalhe, titulo: "Ocorrência" },
-  { padrao: /^\/ocorrencias\/(\d+)\/editar$/, pagina: formulario, exige: "login", titulo: "Editar ocorrência" },
+  { padrao: /^\/$/, pagina: lista, titulo: "Problemas" },
+  { padrao: /^\/meus-reportes$/, pagina: meusReportes, exige: "login", titulo: "Meus reportes" },
+  { padrao: /^\/(reportar|nova)$/, pagina: reportar, exige: "login", titulo: "Reportar problema" },
+  { padrao: /^\/ocorrencias\/(\d+)$/, pagina: detalhe, titulo: "Problema" },
+  { padrao: /^\/ocorrencias\/(\d+)\/reportar$/, pagina: reportar, exige: "login", titulo: "Reportar também" },
+  { padrao: /^\/ocorrencias\/(\d+)\/editar$/, pagina: formulario, exige: "gestor", titulo: "Editar problema" },
   { padrao: /^\/entrar$/, pagina: entrar, titulo: "Entrar" },
   { padrao: /^\/cadastrar$/, pagina: cadastrar, titulo: "Criar conta" },
+  { padrao: /^\/verificar$/, pagina: verificar, exige: "login", titulo: "Confirmar celular" },
+  { padrao: /^\/termos$/, pagina: termos, titulo: "Termos de uso e privacidade" },
   { padrao: /^\/painel$/, pagina: painel, exige: "gestor", titulo: "Painel de indicadores" },
   { padrao: /^\/categorias$/, pagina: categorias, exige: "gestor", titulo: "Categorias" },
 ];
@@ -67,15 +74,17 @@ function desenharNav(caminho) {
   const u = sessao.usuario;
   const link = (destino, texto) =>
     h`<a href="#${destino}" ${caminho === destino ? h`aria-current="page"` : ""}>${texto}</a>`;
+  const gestor = u?.papel === "GESTOR";
   desenhar(
     nav,
     h`
-      ${link("/", "Ocorrências")}
-      ${u ? link("/minhas", "Minhas") : ""}
-      ${u?.papel === "GESTOR" ? [link("/painel", "Painel"), link("/categorias", "Categorias")] : ""}
-      <a class="botao" href="#/nova">Registrar ocorrência</a>
+      ${link("/", "Problemas")}
+      ${u && !gestor ? link("/meus-reportes", "Meus reportes") : ""}
+      ${gestor ? [link("/painel", "Painel"), link("/categorias", "Categorias")] : ""}
+      ${gestor ? "" : h`<a class="botao" href="#/reportar">Reportar problema</a>`}
       ${u
-        ? h`<span class="nav-usuario">${u.nome}${u.papel === "GESTOR" ? h` <span class="etiqueta">Gestor</span>` : ""}</span>
+        ? h`<span class="nav-usuario">${u.nome.split(" ")[0]}${gestor ? h` <span class="etiqueta">Gestor</span>` : ""}
+            ${!gestor && !u.telefone_verificado ? h` <a class="etiqueta etiqueta-alerta" href="#/verificar">Confirmar celular</a>` : ""}</span>
             <button type="button" class="link" data-acao="sair">Sair</button>`
         : link("/entrar", "Entrar")}
     `,
@@ -93,7 +102,7 @@ async function renderizar() {
     document.title = "Página não encontrada · CidadeResolve";
     desenhar(principal, h`<section class="vazio"><h1>Página não encontrada</h1>
       <p>O endereço não corresponde a nenhuma página do CidadeResolve.</p>
-      <a class="botao" href="#/">Ver ocorrências</a></section>`);
+      <a class="botao" href="#/">Ver problemas</a></section>`);
     return;
   }
   if (rota.exige && !sessao.usuario) {
@@ -102,8 +111,8 @@ async function renderizar() {
   }
   if (rota.exige === "gestor" && sessao.usuario.papel !== "GESTOR") {
     desenhar(principal, h`<section class="vazio"><h1>Área de gestores</h1>
-      <p>Esta página é usada pela equipe que atende as ocorrências.</p>
-      <a class="botao" href="#/">Ver ocorrências</a></section>`);
+      <p>Esta página é usada pela equipe que atende os problemas.</p>
+      <a class="botao" href="#/">Ver problemas</a></section>`);
     return;
   }
 
@@ -117,6 +126,7 @@ async function renderizar() {
     navegar,
     avisar,
     iniciarSessao,
+    recarregarUsuario: carregarUsuario,
     ehAtual: () => numero === renderizacaoAtual,
   };
 
@@ -127,7 +137,7 @@ async function renderizar() {
   } catch (erro) {
     if (!contexto.ehAtual()) return;
     desenhar(principal, h`<section class="vazio"><h1>Não foi possível abrir esta página</h1>
-      <p>${erro.message}</p><a class="botao" href="#/">Voltar às ocorrências</a></section>`);
+      <p>${erro.message}</p><a class="botao" href="#/">Voltar aos problemas</a></section>`);
   }
   principal.focus({ preventScroll: true });
 }
