@@ -1,6 +1,8 @@
+import io
 from datetime import timedelta
 
 import pytest
+from PIL import Image
 
 from app.models import CodigoVerificacao, Usuario
 from tests.conftest import JPEG, PNG, cabecalho, gerar_cpf
@@ -247,7 +249,8 @@ def test_foto_de_perfil_so_pelo_dono(cliente, diretorio_uploads):
     assert resposta.headers["content-type"] == "image/jpeg"
     assert resposta.headers["cache-control"] == "private, no-store"
     assert resposta.headers["x-content-type-options"] == "nosniff"
-    assert resposta.content == JPEG
+    # A foto é recodificada no envio (sem metadados): volta um JPEG legível, não os mesmos bytes.
+    assert Image.open(io.BytesIO(resposta.content)).size == (8, 6)
     assert cliente.get("/api/v1/auth/eu/foto").status_code == 401
 
 
